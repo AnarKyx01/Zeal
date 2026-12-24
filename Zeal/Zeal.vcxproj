@@ -69,6 +69,8 @@
     <ClInclude Include="assist.h" />
     <ClInclude Include="assist_target.h" />
     <ClInclude Include="autofire.h" />
+    <ClInclude Include="familiar_dismiss.h" />
+    <ClInclude Include="familiar_dismiss_policy.h" />
     <ClInclude Include="bandolier.h" />
     <ClInclude Include="bitmap_font.h" />
     <ClInclude Include="operator_overloads.h" />
@@ -98,6 +100,11 @@
     <ClInclude Include="ui_inspect.h" />
     <ClInclude Include="ui_skin.h" />
     <ClInclude Include="ui_zoneselect.h" />
+    <ClInclude Include="ui_discipline.h" />
+    <ClInclude Include="ui_resize_layout.h" />
+    <ClInclude Include="raid_defensive_tracker.h" />
+    <ClInclude Include="ui_raid_defensive.h" />
+    <ClInclude Include="discipline_timers.h" />
     <ClInclude Include="utils.h" />
     <ClInclude Include="zeal_settings.h" />
     <ClInclude Include="zone_map.h" />
@@ -120,6 +127,7 @@
     <ClInclude Include="buff_timers.h" />
     <ClInclude Include="camera_math.h" />
     <ClInclude Include="chat.h" />
+    <ClInclude Include="zeal_chat_protocol.h" />
     <ClInclude Include="commands.h" />
     <ClInclude Include="cycle_target.h" />
     <ClInclude Include="game_addresses.h" />
@@ -133,6 +141,9 @@
     <ClInclude Include="hook_wrapper.h" />
     <ClInclude Include="io_ini.h" />
     <ClInclude Include="labels.h" />
+    <ClInclude Include="stat_caps.h" />
+    <ClInclude Include="bonus_stats.h" />
+    <ClInclude Include="spell_focus_preview.h" />
     <ClInclude Include="looting.h" />
     <ClInclude Include="callbacks.h" />
     <ClInclude Include="memory.h" />
@@ -161,6 +172,7 @@
     <ClCompile Include="assist.cpp" />
     <ClCompile Include="assist_target.cpp" />
     <ClCompile Include="autofire.cpp" />
+    <ClCompile Include="familiar_dismiss.cpp" />
     <ClCompile Include="bandolier.cpp" />
     <ClCompile Include="bitmap_font.cpp" />
     <ClCompile Include="character_select.cpp" />
@@ -188,6 +200,8 @@
     <ClCompile Include="ui_inspect.cpp" />
     <ClCompile Include="ui_skin.cpp" />
     <ClCompile Include="ui_zoneselect.cpp" />
+    <ClCompile Include="ui_discipline.cpp" />
+    <ClCompile Include="ui_raid_defensive.cpp" />
     <ClCompile Include="utils.cpp" />
     <ClCompile Include="zeal_settings.cpp" />
     <ClCompile Include="zone_map.cpp" />

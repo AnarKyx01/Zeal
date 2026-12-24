@@ -2,6 +2,160 @@
 
 Summarizes notable changes to Zeal
 
+## [1.5.2 Beta 27] - unofficial
+
+* Color Raid Main Tanks names by class: warrior white, paladin pink, shadow knight dark red. Existing unavailable grey and temporary selection/drag highlights take precedence; timer colors unchanged.
+* Separate yellow nameplate tagging from order editing permissions; any raid member can toggle tags on locally available tanks even while waiting for order. Local-only mode remains local; use existing Zeal tagging and transport rules. Up/down/drag rotation permissions unchanged.
+* Paladin and shadow knight rows retain N/A for Defensive and AE Taunt; DI remains tracked. No Fearless tracking. No XML changes.
+
+## [1.5.2 Beta 26] - unofficial
+
+* Combine Defensive, Area Taunt and DI status into one Sync response per eligible tank, preserving unknown states and the AE Taunt not-purchased state. Keep immediate activation, ending and ready event messages.
+* Add Sync2 requests carrying the last known order revision. Suppress an unchanged snapshot when the requester has the current revision; resend for a stale or unknown revision, explicit order queries, and changed rotations or permissions. Publish the full tank rotation independently of the leader's display filter.
+* Coalesce overlapping Sync requests across clients: keep the 30-second request/reply limits and staggered responses. A pending legacy request takes precedence for mixed Beta 25 raids.
+* Accept Beta 25 reports and requests. /raiddef sync legacy explicitly requests the older separate status reports from both Beta 25 and Beta 26; default Sync2 only solicits Beta 26 responses. Remove temporary Beta 25 compatibility before a future upstream PR (TODO). The legacy tag envelope for stock Zeal suppression is unaffected.
+* No UI XML or transport-default changes. Windows and live multi-client validation pending.
+
+## [1.5.2 Beta 25] - unofficial
+
+* Add independently configurable Raid Main Tanks transports: /raiddef channel on|off (Zt, default off) and /raiddef rsay on|off (raid chat, default on). The tracker itself remains off until enabled. The master /raiddef local on still suppresses all tracker broadcasts; saved settings are respected, fresh master default off. Both transports can be enabled for compatibility; matching duplicate reports are ignored across transports. Raid payloads use the legacy tag envelope with a sentinel missing target, so older compatible tag filters should suppress without changing a target's arrow. The server-provided raid sender is used for roster and leader checks. Windows build and stock-client suppression were provisionally validated by the tester; two-way tracker synchronization pending.
+
+* Anchor both resizable timer windows to the actual native drawable client rectangle rather than assuming outer width equals usable width. Reuse/DI headers, timer values, toolbar and row backgrounds share the corrected horizontal delta. Beta 24 hotfix compiled successfully and both windows were visually verified in game.
+* Reserve extra right-border space in both Raid Main Tanks XML variants to address right-side clipping in rounded window skins. Included in the verified Beta 24 hotfix.
+
+## [1.5.2 Beta 24] - unofficial (cumulative Beta 23 fixes)
+
+* Fix missing game_addresses.h include in the Discipline window; Windows compilation, resizing and size persistence verified in-game by the tester.
+
+* Make the Discipline Timers window resizable horizontally and vertically using the same side/corner frame as Raid Main Tanks. Retain all available discipline rows, stretch the name column, align timers, and save dimensions per character. Update both normal and big XML variants.
+
+* Reserve ZT: for machine messages on the configured tag channel, including unknown protocols and echoes. Reuse existing tag filter/suppress settings and callback dispatch for future consumers. Beta tracker sends its existing payloads inside the ZT: envelope and accepts legacy inbound reports; older trackers cannot consume Beta 24 outbound reports.
+
+* Add session-only /raiddef debug [on|off], default off, to observe tracker events, state transitions, transport and edit decisions in local chat. Debug does not affect suppression, local-only mode or transmission.
+
+* Add four rotation policies: everyone (default), raid leader + officers + warriors, raid leader + officers, and raid leader only. Preserve existing wire and INI values and append the new fourth value.
+* Remove the temporary named-character local-only editing restriction. Apply selected role policy to local order changes, drag/drop and tags. Any raid member can change their own private test policy in local mode; only the actual raid leader can change the shared policy. Local edits and policy changes cannot transmit or affect shared rotation.
+* Older tracker builds do not recognize the fourth mode; upgrade all participating trackers before testing shared RaidLeader-only mode.
+
+## [1.5.2 Beta 23] - unofficial (cumulative Beta 22 fixes)
+
+* XML hotfix: widen each resist abbreviation from 23 to 32 pixels, moving icons and abbreviations left by eight pixels while keeping values and window dimensions unchanged.
+
+* Simplify the second (Mod2) tab to the eight existing Mod2 values only; remove duplicated primary stats, resists, and separate total damage shield. Expand the label spacing for readability without changing the overall window or first tab.
+
+* Add FR/CR/MR/PR/DR text next to resist icons in the custom Actions window; align icons, labels and values without widening the window.
+
+* Sample horizontal velocity only for mounted regeneration, matching the server movement condition; the UI previews current posture rather than requiring a complete stationary tick.
+
+* Match New Game+ retained Meditate skill to current class/level cap before equipment modifiers. Detect active summon-horse buffs as a fallback when the mount entity/model is hidden. Update posture diagnostics in /labels bonuses.
+
+* Toggle raid tank filter button text between ALL (switch to all tanks) and War (switch to warriors only).
+
+* Raid resize hotfix: use WDT_Rounded with real left/right/corner border hit areas in NillipussUI. Permit modest horizontal contraction of the name column; keep the timer widths unchanged. Correct XML declaration quoting for the legacy parser.
+
+* Add natural HP regeneration (including Iksar/Troll racial bonus, posture, stationary mount, hunger/thirst and Monk feign rules) to the Regen total and new Base label (EQType 187). Widen the custom Actions window to 196 x 274, retaining Mod2 as tab two. ATK/DS/haste totals are unchanged.
+* Include base mana regeneration in the FT row (EQType 188), including sitting/meditation, strongest worn Meditate skill modifier, hard effective skill cap 252, levels 62/64, hunger/thirst, and Bard exclusion. FT gear cap remains 15.
+
+* Rename the window Raid Main Tanks, add a gap below the toolbar, ALL filter (warrior/paladin/shadowknight), resizable window and drag-to-reorder while retaining arrows.
+* Display active Defensive in blue bold, calculated readiness in orange and client-confirmed readiness in green. Observe the return-to-normal emote and share end/ready transitions only outside local mode.
+* Add DI status: passive landing estimates, server rescue-message consumption, and participating tanks’ buff-slot reports. Unknown is never assumed missing; passive duration is the base ten minutes.
+* Add a separate clickable yellow nameplate tag arrow after the reorder arrows, using existing Zeal tag semantics and local-only behavior. Rotation editors may toggle it; other viewers may see the current tag.
+
+* Grey out warrior names and timer values when the player is unavailable in the local zone. Restore colors automatically as living player entities return.
+* Preserve tank order, timers, targeting and editor permissions. No added network traffic.
+* Cumulative Beta 21 Local Test R2; local-only remains the default.
+
+## [1.5.2 Beta 21] - unofficial (revised)
+
+* Allow local-only test editing for Anarky and the actual raid leader; never publish those edits.
+* Add persistent local-only raid test mode (default on), disabling all tracker messages.
+* Resolve officer privileges dynamically from the current raid leader's guild ID; fail closed for unverified players or guild mismatches.
+* Reuse the joined Zeal nameplate tag channel instead of a global or separate raid-tracker channel; preserve local tracking when disconnected.
+* Use the existing tag suppression preference for validated raid tracker messages, without affecting timers or rotation synchronization.
+* Do not claim unknown tag protocols when nameplate rendering is disabled.
+* Disable decorative background buttons and defer name-click targeting to the main loop to prevent row occlusion; handle self targeting directly.
+* Cumulative Beta 20; no UI asset changes.
+
+## [1.5.2 Beta 20] - unofficial
+
+* Move rotation controls to compact per-tank arrow buttons; preserve normal and big window sizes.
+* Share the tank order via the raid leader's participating client. Add leader-configurable Everyone, Leaders + Warriors, and Leaders Only policies, hiding arrows for read-only users.
+* Verify Mayhem officer rank from current in-zone player data; retain click-to-target for all observers.
+* Add raid arrow texture and both XML variants. Cumulative Beta 19.
+
+## [1.5.2 Beta 19] - unofficial
+
+* Expand Raid Defensive to Raid Tanks with separate Defensive and Area Taunt columns.
+* Number and reorder raid warriors; click names to target same-zone players. Save order per character.
+* Observe server Area Taunt AA timers with Hastened Instigation reductions, and nearby server discipline emotes as a fallback without rebroadcasting.
+* Cumulative Beta 18; updated raid window XML for both sizes.
+
+## [1.5.2 Beta 18] - unofficial
+
+* Add an opt-in raid Warrior Defensive window (all warriors, 11 per page), estimated active/reuse timers, known Ready and Unknown states.
+* Announce confirmed activations and applicable shared discipline lockouts via the configured joined chat channel. Rate-limited manual Sync requests known status from participating warriors.
+* Persist window position/visibility, and keep existing personal Actions UI unchanged.
+
+## [1.5.2 Beta 17] - unofficial
+
+* Suppress the yellow casting-level duration when it exactly duplicates the fixed base duration. Preserve level-dependent ranges, corrections, and blue focus/AA previews.
+* Cumulative Beta 16; no UI asset changes.
+
+## [1.5.2 Beta 16] - unofficial
+
+* Show the pre-focus self-only illusion duration (reinforcement, minimum and Permanent Illusion AA) on click-effect item tooltips.
+* Do not assume ordinary spell focus eligibility for clickies. No changes to proc, worn or scroll previews.
+* Cumulative Beta 15; no UI asset changes.
+
+## [1.5.2 Beta 15] - unofficial
+
+* Model Quarm's one-hour self-only illusion minimum after reinforcement and before duration focus, with server spell exceptions.
+* Model Permanent Illusion AA for self-cast estimates; distinguish projected/other-target casts.
+* Recognize formula-derived duration even when the raw DB duration is zero (Boon of the Garou), without changing raw-duration-dependent server focus and casting haste filters.
+* Cumulative Beta 14; no UI asset changes.
+
+## [1.5.2 Beta 14] - unofficial
+
+* Show normal duration focus and reinforcement for targeted illusion buffs, including Night's Dark Terror.
+* Keep self-only illusions subject to the existing conservative exclusion.
+* Compact adjusted duration formatting; cumulative Beta 13, no UI asset changes.
+
+## [1.5.2 Beta 13] - unofficial
+
+* Correct hard max-level focus cutoffs verified against Quarm focus records.
+* Apply server level scaling to focus selection and individual roll bounds when decay is known.
+* Name unresolved focus spells in warnings and retain specialization/AA-only mana estimates when the final cost is uncertain.
+* Add full-duration, per-target, noncritical damage and healing totals for ordinary DoTs and HoTs.
+* Cumulative Beta 12; no UI XML or texture changes.
+
+## [1.5.2 Beta 12] - unofficial
+
+* Add AA and innate wizard critical damage ranges below spell critical chance for supported direct damage spells.
+* Color total haste at the normal haste cap, independent of overhaste.
+* Preserve Beta 11 custom UI and all earlier features.
+* Group charm alerts and discipline settings remain pending.
+
+## [1.5.2 Beta 11] - unofficial
+
+* Add raw bonus ATK, estimated DS, eight Mod2 and class-aware optional UI labels (EQTypes 163–186).
+* Personal Actions UI: fixed 156 x 274, highlighted native tabs, Bonuses on Main and Mod2 as the second top-level page, class-specific FT/ATK/DS rows.
+* Extend /labels bonuses diagnostics.
+* Retain all Beta 10 features.
+
+## [1.5.2 Beta 10] - unofficial
+
+* Class-aware direct-damage, normal DoT and direct-heal critical chance estimates, including the Wizard innate second roll.
+* Restore discipline window visibility and per-character position across zoning.
+* Read Innate Regeneration and Mental Clarity newer Mac AA IDs with legacy fallback.
+* No custom XML or texture changes; all Beta 9 features retained.
+* Group pet alerts are deferred.
+
+## [1.5.2 Beta 9] - unofficial
+
+* Class-aware striped discipline timer window; /disctimers.
+* Estimated active and reuse timers started by confirmed activation packets.
+* Cumulative Beta 8 features retained.
+
 ## [1.5.2] - 2026/11/25
 
 ### New features

@@ -17,6 +17,8 @@
 #include "ui_options.h"
 #include "ui_raid.h"
 #include "ui_zoneselect.h"
+#include "ui_discipline.h"
+#include "ui_raid_defensive.h"
 #include "zeal_settings.h"
 
 class UIManager {
@@ -70,6 +72,8 @@ class UIManager {
   std::shared_ptr<ui_buff> buffs = nullptr;
   std::shared_ptr<ui_zoneselect> zoneselect = nullptr;
   std::shared_ptr<ui_inspect> inspect = nullptr;
+  std::shared_ptr<ui_discipline> disciplines = nullptr;
+  std::shared_ptr<ui_raid_defensive> raid_defensive = nullptr;
 
   ZealSetting<bool> setting_show_ui_errors = {true, "Zeal", "ShowUIErrors", false};
 

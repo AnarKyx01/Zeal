@@ -99,6 +99,9 @@
     <ClInclude Include="chat.h">
       <Filter>Header Files\hooks</Filter>
     </ClInclude>
+    <ClInclude Include="zeal_chat_protocol.h">
+      <Filter>Header Files\hooks</Filter>
+    </ClInclude>
     <ClInclude Include="outputfile.h">
       <Filter>Header Files\other</Filter>
     </ClInclude>
@@ -155,6 +158,12 @@
     </ClInclude>
     <ClInclude Include="ui_loot.h">
       <Filter>Header Files\ui</Filter>
+    </ClInclude>
+    <ClInclude Include="familiar_dismiss.h">
+      <Filter>Header Files\hooks</Filter>
+    </ClInclude>
+    <ClInclude Include="familiar_dismiss_policy.h">
+      <Filter>Header Files\helpers</Filter>
     </ClInclude>
     <ClInclude Include="autofire.h">
       <Filter>Header Files\hooks</Filter>
@@ -245,6 +254,21 @@
     </ClInclude>
     <ClInclude Include="music.h">
       <Filter>Header Files\hooks</Filter>
+    </ClInclude>
+    <ClInclude Include="discipline_timers.h">
+      <Filter>Header Files\ui</Filter>
+    </ClInclude>
+    <ClInclude Include="raid_defensive_tracker.h">
+      <Filter>Header Files\ui</Filter>
+    </ClInclude>
+    <ClInclude Include="ui_discipline.h">
+      <Filter>Header Files\ui</Filter>
+    </ClInclude>
+    <ClInclude Include="ui_resize_layout.h">
+      <Filter>Header Files\ui</Filter>
+    </ClInclude>
+    <ClInclude Include="ui_raid_defensive.h">
+      <Filter>Header Files\ui</Filter>
     </ClInclude>
     <ClInclude Include="ui_zoneselect.h">
       <Filter>Header Files\ui</Filter>
@@ -419,6 +443,9 @@
     <ClCompile Include="ui_loot.cpp">
       <Filter>Source Files\ui</Filter>
     </ClCompile>
+    <ClCompile Include="familiar_dismiss.cpp">
+      <Filter>Source Files\hooks</Filter>
+    </ClCompile>
     <ClCompile Include="autofire.cpp">
       <Filter>Source Files\hooks</Filter>
     </ClCompile>
@@ -496,6 +523,12 @@
     </ClCompile>
     <ClCompile Include="music.cpp">
       <Filter>Source Files\hooks</Filter>
+    </ClCompile>
+    <ClCompile Include="ui_discipline.cpp">
+      <Filter>Source Files\ui</Filter>
+    </ClCompile>
+    <ClCompile Include="ui_raid_defensive.cpp">
+      <Filter>Source Files\ui</Filter>
     </ClCompile>
     <ClCompile Include="ui_zoneselect.cpp">
       <Filter>Source Files\ui</Filter>

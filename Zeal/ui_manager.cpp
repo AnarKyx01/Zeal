@@ -639,6 +639,8 @@ UIManager::UIManager(ZealService *zeal) {
   buffs = std::make_shared<ui_buff>(zeal, this);
   zoneselect = std::make_shared<ui_zoneselect>(zeal, this);
   inspect = std::make_shared<ui_inspect>(zeal, this);
+  disciplines = std::make_shared<ui_discipline>(zeal, this);
+  raid_defensive = std::make_shared<ui_raid_defensive>(zeal, this);
 
   // zeal->hooks->Add("InitCharSelectSettings", 0x53c234, InitCharSelectSettings, hook_type_replace_call);
   zeal->hooks->Add("ButtonClick", 0x5951E0, ButtonClick_hook, hook_type_detour);

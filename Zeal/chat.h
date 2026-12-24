@@ -2,9 +2,11 @@
 
 #include <functional>
 #include <string>
+#include <string_view>
 #include <vector>
 
 #include "game_ui.h"
+#include "zeal_chat_protocol.h"
 #include "zeal_settings.h"
 
 class Chat {
@@ -47,9 +49,21 @@ class Chat {
     rsay_callbacks.push_back(callback);
   }
 
+  // Sender-aware raid message observer; sender is provided by ChannelMessage_Struct.
+  void add_incoming_rsay_sender_callback(std::function<void(std::string_view sender, std::string_view data)> callback) {
+    rsay_sender_callbacks.push_back(callback);
+  }
+
   // These callbacks receive the "raw" incoming chat message data from the server.
   void add_incoming_chat_callback(std::function<bool(const char *data, int color_index)> callback) {
     chat_callbacks.push_back(callback);
+  }
+
+  // Dedicated machine-message callbacks for the reserved ZT: tag-channel envelope.
+  // Payload and sender views must not be retained. Each feature validates its own
+  // protocol/version and sender authority; no callback is invoked for local echoes.
+  void add_zeal_message_callback(std::function<void(const Zeal::ChatProtocol::Message &)> callback) {
+    zeal_message_callbacks.push_back(callback);
   }
 
   void handle_print_chat(const char *data, int color_index);
@@ -58,7 +72,7 @@ class Chat {
 
   void handle_incoming_gsay(const char *msg);
 
-  void handle_incoming_rsay(const char *msg);
+  void handle_incoming_rsay(const char *msg, const char *sender);
 
   bool handle_incoming_chat(const char *msg, int color_index);
 
@@ -79,7 +93,9 @@ class Chat {
   std::vector<std::function<void(const char *data, int color_index)>> print_chat_callbacks;
   std::vector<std::function<void(const char *data)>> gsay_callbacks;
   std::vector<std::function<void(const char *data)>> rsay_callbacks;
+  std::vector<std::function<void(std::string_view, std::string_view)>> rsay_sender_callbacks;
   std::vector<std::function<bool(const char *data, int color_index)>> chat_callbacks;
+  std::vector<std::function<void(const Zeal::ChatProtocol::Message &)>> zeal_message_callbacks;
   std::function<bool(int key, bool down, int modifier)> key_press_callback;
   DWORD pending_consent_timeout_ms = 0;
   std::string pending_consent_name;

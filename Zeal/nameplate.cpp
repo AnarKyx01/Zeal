@@ -20,6 +20,7 @@
 #include "target_ring.h"
 #include "tick.h"
 #include "zeal.h"
+#include "zeal_chat_protocol.h"
 
 // Test cases:
 // - Command line toggling of options and triggered options menu updates
@@ -1142,6 +1143,22 @@ bool NamePlate::handle_tag_target(const std::string &target_text) {
   return true;
 }
 
+bool NamePlate::has_yellow_arrow(Zeal::GameStructures::Entity* entity) const {
+  const auto it=nameplate_info_map.find(entity);
+  return setting_tag_enable.get() && it!=nameplate_info_map.end() && it->second.tag_color==TagArrowColor::Yellow;
+}
+bool NamePlate::toggle_yellow_arrow(Zeal::GameStructures::Entity* entity,bool local_only,bool use_tag_channel) {
+  if(!entity || entity->Type!=Zeal::GameEnums::EntityTypes::Player || !is_taggable_target(entity))return false;
+  if(!setting_tag_enable.get())enable_tags(true);
+  const auto text=has_yellow_arrow(entity)?"^-^":"^Y^";
+  auto message=std::format("{0}{1}{2}{3}{4}{5}{6}",kZealTagHeader,kDelimiter,text,kDelimiter,
+                           Zeal::Game::strip_name(entity->Name),kDelimiter,entity->SpawnId);
+  if(!handle_tag_message(message.c_str(),true))return false;
+  if(!local_only && Zeal::Game::RaidInfo->is_in_raid()) {
+    if(use_tag_channel)send_tag_message_to_channel(message);else Zeal::Game::send_raid_chat(message);
+  }
+  return true;
+}
 void NamePlate::handle_tag_command(const std::vector<std::string> &args) {
   if (args.size() == 2 && (args[1] == "on" || args[1] == "off")) {
     enable_tags(args[1] == "on");
@@ -1340,13 +1357,19 @@ static void RemoveTagTextField(const std::string &field_text, std::string &tag_t
 // Parses "raw" (w/out any channel prefix like "Bob tells the raid, '") tag message to
 // confirm it is in a valid format and if apply is true updates the nameplate info map.
 bool NamePlate::handle_tag_message(const char *message, bool apply, bool allow_missing_spawn) {
-  if (!setting_tag_enable.get() || !setting_zeal_fonts.get()) return true;  // Quickly bail out.
+  // Reserved machine messages are handled centrally by Chat, not by nameplates.
+  // Keep "ZT:" distinct from the legacy abbreviated "ZT |" tag format.
+  if (message && Zeal::ChatProtocol::has_prefix(message)) return false;
+
 
   static const int header_length = strlen(kZealTagHeader);
   static const int header_length_abbrev = strlen(kZealTagHeaderAbbreviated);
   if (!message || (strncmp(message, kZealTagHeader, header_length) &&
                    strncmp(message, kZealTagHeaderAbbreviated, header_length_abbrev)))
     return false;
+
+  // Do not claim unfamiliar protocols before their own chat callbacks run.
+  if (!setting_tag_enable.get() || !setting_zeal_fonts.get()) return true;
 
   std::string message_str = message;
   auto split = Zeal::String::split_text(message_str, kDelimiter);
@@ -1601,6 +1624,27 @@ static std::string prettyprint_tag_message(const std::string &msg) {
 
 bool NamePlate::handle_zeal_spam_filter(short &channel, std::string &msg) {
   if (msg.empty() || !setting_tag_filter.get()) return false;
+
+  // Generic protocol messages use the same Zeal Spam destination, without
+  // parsing them as nameplate tags. Resolve the active slot so a channel
+  // change cannot cause an unrelated numbered channel to be filtered.
+  using namespace Zeal::ChatProtocol;
+  const bool numbered = (channel >= USERCOLOR_CHAT_1 && channel <= USERCOLOR_CHAT_10) ||
+                        (channel >= USERCOLOR_ECHO_CHAT_1 && channel <= USERCOLOR_ECHO_CHAT_10);
+  if (numbered && is_reserved_display(msg)) {
+    const auto name = setting_tag_channel.get();
+    if (is_tag_channel(name)) {
+      const auto slot = Zeal::Game::get_channel_number(name.c_str());
+      const auto kind = channel_kind(slot, channel, USERCOLOR_CHAT_1, USERCOLOR_ECHO_CHAT_1);
+      if (route_to_spam(true, kind, setting_tag_filter.get())) {
+        if (setting_tag_suppress.get()) msg.clear();
+        channel = CHANNEL_ZEAL_SPAM;
+        return true;
+      }
+    }
+    // Never fall through into legacy nameplate parsing for a reserved body.
+    return false;
+  }
 
   // First do a quick channel check to bail out early.
   static constexpr int kGroupTextChannel = 2;  // For chan_num in ChannelMessage_Struct.

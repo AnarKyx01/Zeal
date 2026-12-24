@@ -415,6 +415,38 @@ ___
           command if the font or barheights or widths are changed. Setting `/raidbars background` to something
           like 70 will make the draw rectangle obvious.
 
+- `/raiddef` (unofficial beta)
+  - **Arguments:** `on`, `off`, `show`, `hide`, `sync [legacy]`, `up`, `down`, `resetorder`,
+    `all [on|off]`, `channel [on|off]`, `rsay [on|off]`, `local [on|off]`,
+    `permissions everyone|tanks|leaders|raidleader`, `debug [on|off]`.
+  - **Description:** Optional shared Raid Main Tanks rotation with Defensive, Area Taunt and DI.
+    The tracker is disabled by default. Clicking a tank targets them; eligible editors see
+    arrows and can drag rows. Warriors are shown by default; ALL includes SKs and Paladins.
+    Tank names are class-colored (white Warrior, pink Paladin, dark red Shadow Knight).
+    Tanks unavailable in the local zone are greyed out. Timers retain their known state.
+    Yellow nameplate tag buttons are independent of order-edit permissions (Beta 27).
+    Hide leaves tracking enabled; off stops it. Sync is rate-limited and uses one
+    combined tank-status report with a cached order revision (Beta 26 pending).
+    `/raiddef sync legacy` requests Beta 25 individual reports for mixed beta raids.
+    Old reports remain readable; normal Zeal suppresses the tag envelope but does
+    not participate in tracker synchronization.
+  - `/raiddef rsay on|off`: use raid chat (default on). Uses the legacy tag envelope
+    with a non-entity sentinel target, not the player's selected target, to carry tracker messages.
+  - `/raiddef channel on|off`: use the existing joined Zt nameplate tag channel (default off).
+    This does not create or join a channel. Configure it using existing /tag commands.
+    Both transports can coexist; matching cross-route reports are deduplicated.
+  - `/raiddef local on`: master local-only switch, blocking all tracker broadcasts and
+    remote updates. Fresh settings default off; prior saved preferences are preserved.
+    If both routes are disabled, tracking is local regardless of the master setting.
+    Nearby emotes and own timers work locally. Any raid member can select a private
+    local policy; only the raid leader can change the shared policy.
+  - Edit policies: everyone (default), raid leader + officers + warriors, raid leader +
+    officers, raid leader only. Guild privileges are resolved dynamically, not hardcoded.
+  - Existing `/tag filter on` and `/tag suppress on` are intended to hide raid
+    protocol messages on legacy compatible clients; verify this in-game before wider use.
+    Only updated tracker clients understand raid timer/order payloads.
+  - `/raiddef debug on|off`: local chat diagnostics, default off; no change to transmission.
+
 - `/raidmove`
   - **Aliases:** `/rm`
   - **Arguments:** `int`
@@ -781,6 +813,11 @@ Manual editing of the ini file is required to copy from old section to the new s
     that will trigger other clients to autojoin `<name>`.  `<name>` must start with `ZT`.
   - `/tag join <name>` joins the chat channel for broadcasting and receiving tags
     - If `<name>` is omitted, it joins the last chat channel previously used
+- The configured Zeal tag channel reserves the case-insensitive `ZT:` prefix
+  for versioned machine messages, including unknown future protocols and echoes.
+  Existing `/tag filter on` routes them to Zeal Spam and `/tag suppress on` hides
+  them. No additional commands or settings are needed.
+  - See [Zeal developer message protocol](docs/zeal-chat-protocol.md).
 - Broadcast messages can be filtered by setting `/tag filter on`
   - This routes received messages to the `Zeal Spam` chat filter channel
   - Allows the use of `/tag suppress on` to completely squelch the broadcasts
