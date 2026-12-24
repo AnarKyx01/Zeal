@@ -417,7 +417,7 @@ ___
 
 - `/raiddef` (unofficial beta)
   - **Arguments:** `on`, `off`, `show`, `hide`, `sync [legacy]`, `up`, `down`, `resetorder`,
-    `all [on|off]`, `channel [on|off]`, `rsay [on|off]`, `local [on|off]`,
+    `all [on|off]`, `local [on|off]`,
     `permissions everyone|tanks|leaders|raidleader`, `debug [on|off]`.
   - **Description:** Optional shared Raid Main Tanks rotation with Defensive, Area Taunt and DI.
     The tracker is disabled by default. Clicking a tank targets them; eligible editors see
@@ -425,19 +425,17 @@ ___
     Tank names are class-colored (white Warrior, pink Paladin, dark red Shadow Knight).
     Tanks unavailable in the local zone are greyed out. Timers retain their known state.
     Yellow nameplate tag buttons are independent of order-edit permissions (Beta 27).
-    Hide leaves tracking enabled; off stops it. Sync is rate-limited and uses one
-    combined tank-status report with a cached order revision (Beta 26 pending).
+    Hide leaves tracking enabled; off stops it. Sync runs automatically on join, reconnect and zoning, is rate-limited and uses one combined tank-status report with a cached order revision.
     `/raiddef sync legacy` requests Beta 25 individual reports for mixed beta raids.
     Old reports remain readable; normal Zeal suppresses the tag envelope but does
     not participate in tracker synchronization.
-  - `/raiddef rsay on|off`: use raid chat (default on). Uses the legacy tag envelope
-    with a non-entity sentinel target, not the player's selected target, to carry tracker messages.
-  - `/raiddef channel on|off`: use the existing joined Zt nameplate tag channel (default off).
-    This does not create or join a channel. Configure it using existing /tag commands.
-    Both transports can coexist; matching cross-route reports are deduplicated.
-  - `/raiddef local on`: master local-only switch, blocking all tracker broadcasts and
-    remote updates. Fresh settings default off; prior saved preferences are preserved.
-    If both routes are disabled, tracking is local regardless of the master setting.
+  - Raid chat is the only shared transport. Tracker messages use the legacy tag envelope
+    with a non-entity sentinel target. Ordinary Zeal nameplate tag channels are unchanged;
+    the tracker does not send or consume numbered-channel messages.
+  - `/raiddef local on`: block all tracker broadcasts and remote updates.
+    Fresh settings default off; prior saved local-only preferences are preserved.
+    On upgrade, an explicitly disabled legacy raid-chat setting migrates to local-only once.
+    Use `/raiddef local off` to enable raid sharing.
     Nearby emotes and own timers work locally. Any raid member can select a private
     local policy; only the raid leader can change the shared policy.
   - Edit policies: everyone (default), raid leader + officers + warriors, raid leader +

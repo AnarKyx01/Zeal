@@ -2,6 +2,15 @@
 
 Summarizes notable changes to Zeal
 
+## [1.5.2 Beta 28] - unofficial
+
+* Show the local tank and locally known timers outside a raid, independently of the raid class filter. Keep the solo row out of the raid roster; no sharing, tagging, or rotation editing outside raids. Sync refreshes the local view only.
+* Verify the shared warrior discipline cooldown using the native argument-free /disc status check on raid entry/zone recovery and explicit in-raid Sync, limited to once per 30 seconds. Accept local discipline status responses even outside raids, preserve known active time without inventing an activation, and include corrections in the next sync or one status report. No automatic peacetime/solo polling; skip grouped timer mode.
+
+* Automatically request and announce combined tank timer status on raid join, shared transport connection/reconnection, tracker enable, and zone entry. Coalesce overlapping requests; retain the 30-second request/reply limit, stagger replies, and defer a response during cooldown rather than dropping a late joiner's request.
+* Preserve opt-in and local-only behavior, server-confirmed unknown states, manual Sync, legacy compatibility, and existing raid-order permissions. No XML changes.
+* Remove Zt synchronization and transport selection from Raid Main Tanks; timer/order reports and its yellow tag controls use raid chat only. Preserve ordinary Zeal tag channels. Existing explicit raid-chat OFF migrates to local-only once; use /raiddef local off to share.
+
 ## [1.5.2 Beta 27] - unofficial
 
 * Color Raid Main Tanks names by class: warrior white, paladin pink, shadow knight dark red. Existing unavailable grey and temporary selection/drag highlights take precedence; timer colors unchanged.
@@ -13,7 +22,7 @@ Summarizes notable changes to Zeal
 * Combine Defensive, Area Taunt and DI status into one Sync response per eligible tank, preserving unknown states and the AE Taunt not-purchased state. Keep immediate activation, ending and ready event messages.
 * Add Sync2 requests carrying the last known order revision. Suppress an unchanged snapshot when the requester has the current revision; resend for a stale or unknown revision, explicit order queries, and changed rotations or permissions. Publish the full tank rotation independently of the leader's display filter.
 * Coalesce overlapping Sync requests across clients: keep the 30-second request/reply limits and staggered responses. A pending legacy request takes precedence for mixed Beta 25 raids.
-* Accept Beta 25 reports and requests. /raiddef sync legacy explicitly requests the older separate status reports from both Beta 25 and Beta 26; default Sync2 only solicits Beta 26 responses. Remove temporary Beta 25 compatibility before a future upstream PR (TODO). The legacy tag envelope for stock Zeal suppression is unaffected.
+* Accept Beta 25 reports and requests. /raiddef sync legacy explicitly requests the older separate status reports from both Beta 25 and Beta 26; default Sync2 only solicits Beta 26 responses. The legacy tag envelope for stock Zeal suppression is unaffected.
 * No UI XML or transport-default changes. Windows and live multi-client validation pending.
 
 ## [1.5.2 Beta 25] - unofficial

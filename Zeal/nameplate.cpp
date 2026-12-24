@@ -1147,15 +1147,15 @@ bool NamePlate::has_yellow_arrow(Zeal::GameStructures::Entity* entity) const {
   const auto it=nameplate_info_map.find(entity);
   return setting_tag_enable.get() && it!=nameplate_info_map.end() && it->second.tag_color==TagArrowColor::Yellow;
 }
-bool NamePlate::toggle_yellow_arrow(Zeal::GameStructures::Entity* entity,bool local_only,bool use_tag_channel) {
+bool NamePlate::toggle_yellow_arrow(Zeal::GameStructures::Entity* entity,bool local_only) {
   if(!entity || entity->Type!=Zeal::GameEnums::EntityTypes::Player || !is_taggable_target(entity))return false;
   if(!setting_tag_enable.get())enable_tags(true);
   const auto text=has_yellow_arrow(entity)?"^-^":"^Y^";
   auto message=std::format("{0}{1}{2}{3}{4}{5}{6}",kZealTagHeader,kDelimiter,text,kDelimiter,
                            Zeal::Game::strip_name(entity->Name),kDelimiter,entity->SpawnId);
   if(!handle_tag_message(message.c_str(),true))return false;
-  if(!local_only && Zeal::Game::RaidInfo->is_in_raid()) {
-    if(use_tag_channel)send_tag_message_to_channel(message);else Zeal::Game::send_raid_chat(message);
+  if(!local_only && Zeal::Game::RaidInfo && Zeal::Game::RaidInfo->is_in_raid()) {
+    Zeal::Game::send_raid_chat(message);
   }
   return true;
 }

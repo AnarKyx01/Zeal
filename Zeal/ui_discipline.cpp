@@ -179,6 +179,12 @@ bool ui_discipline::defensive_status(int& reuse, int& active) {
   active = tracker.active(*def, now);
   return true;
 }
+bool ui_discipline::correct_shared_status(int seconds) {
+  if(!identify() || cls!=1 || groups.get() || !DisciplineTimers::find(cls,level,3) || seconds<0 || seconds>4320)return false;
+  const bool changed=tracker.correct_shared(seconds,now_seconds(),false);
+  persist();last_update=-1;
+  return changed;
+}
 bool ui_discipline::affects_defensive(int id) const {
   if (cls != 1) return false;
   const auto* d = DisciplineTimers::find(cls, level, id);

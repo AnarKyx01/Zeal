@@ -17,6 +17,8 @@
 #include <cstring>
 #include <cstdlib>
 
+void ForwardCommand(std::string cmd);
+
 namespace {
 int64_t now_seconds() { return static_cast<int64_t>(GetTickCount64() / 1000); }
 constexpr DWORD white=0xffe8edf5, gray=0xffa1a9b5, blue=0xff64c5ff, green=0xff71de83, orange=0xffffb566;
@@ -46,14 +48,15 @@ bool ui_raid_defensive::identify() {
   if (character != name) {
     cancel_drag();defensive_ready.reset();taunt_ready.reset();defensive_down.reset();last_di=-1;last_di_deadline=-1;
     character=name; self_key=RaidDefensive::key(name);
+    disc_check={};disc_member=disc_correction=false;disc_raid_id=0;
     debug_rows.clear();debug_edit=-1;
     if(debug_mode)debug_log("Character: "+name);
     last_di=-1;defensive_ready.reset();taunt_ready.reset();defensive_down.reset();cancel_drag();
-    transport_dedup.clear();last_seen_sync=-100;last_request=last_reply=-100;reply_legacy=false;received_order_revision=0;published_order_valid=false;roster.clear(); death_transitions.clear(); debug_rows.clear(); raid_id=0; page=0; selected.clear(); pending_target.clear(); active_channel.clear(); rotation.clear(); shown_keys={};
+    auto_sync.clear();last_seen_sync=-100;last_request=last_reply=-100;reply_legacy=false;received_order_revision=0;published_order_valid=false;roster.clear(); death_transitions.clear(); debug_rows.clear(); raid_id=0; page=0; selected.clear(); pending_target.clear();  rotation.clear(); shown_keys={};
     leader_key.clear();order_known=false;edit_mode=RaidDefensive::EditMode::Everyone;order_assembly.clear();outgoing_order.clear();last_edit_request.clear();last_order_query=last_order_reply=-100;order_due=-1;
     last_update=-1; last_request=last_reply=-100; reply_due=pending_due=taunt_pending_due=-1;
     last_activation=-100; last_activation_id=0;
-    restore_pending=true; have_position=false;have_size=false; channel_connected=false;
+    restore_pending=true; have_position=false;have_size=false; raid_connected=false;
     IO_ini ini(IO_ini::kZealIniFilename);
     const auto section="RaidDefensive_"+character;
     if (ini.exists(section,"Rotation")) {
@@ -85,12 +88,12 @@ void ui_raid_defensive::refresh_roster() {
   auto* raid=Zeal::Game::RaidInfo;
   if (!raid || !raid->is_in_raid() || raid->MemberCount>Zeal::GameStructures::RaidInfo::kRaidMaxMembers) {
     last_di=-1;defensive_ready.reset();taunt_ready.reset();defensive_down.reset();cancel_drag();
-    transport_dedup.clear();last_seen_sync=-100;last_request=last_reply=-100;reply_legacy=false;received_order_revision=0;published_order_valid=false;roster.clear(); death_transitions.clear(); debug_rows.clear(); raid_id=0; page=0; selected.clear(); pending_target.clear(); leader_key.clear();order_known=false;order_assembly.clear();outgoing_order.clear();last_edit_request.clear();order_due=-1;last_order_query=-100; reply_due=pending_due=taunt_pending_due=-1;
+    auto_sync.clear();last_seen_sync=-100;last_request=last_reply=-100;reply_legacy=false;received_order_revision=0;published_order_valid=false;roster.clear(); death_transitions.clear(); debug_rows.clear(); raid_id=0; raid_connected=false; page=0; selected.clear(); pending_target.clear(); leader_key.clear();order_known=false;order_assembly.clear();outgoing_order.clear();last_edit_request.clear();order_due=-1;last_order_query=-100; reply_due=pending_due=taunt_pending_due=-1;
     return;
   }
   if (raid_id && raid->Id && raid_id!=raid->Id) {
     last_di=-1;defensive_ready.reset();taunt_ready.reset();defensive_down.reset();cancel_drag();
-    transport_dedup.clear();last_seen_sync=-100;last_request=last_reply=-100;reply_legacy=false;received_order_revision=0;published_order_valid=false;roster.clear(); death_transitions.clear(); debug_rows.clear(); page=0; pending_target.clear(); leader_key.clear();order_known=false;order_assembly.clear();outgoing_order.clear();last_edit_request.clear();order_due=-1;last_order_query=-100; reply_due=pending_due=taunt_pending_due=-1;
+    auto_sync.clear();last_seen_sync=-100;last_request=last_reply=-100;reply_legacy=false;received_order_revision=0;published_order_valid=false;roster.clear(); death_transitions.clear(); debug_rows.clear(); raid_connected=false; page=0; pending_target.clear(); leader_key.clear();order_known=false;order_assembly.clear();outgoing_order.clear();last_edit_request.clear();order_due=-1;last_order_query=-100; reply_due=pending_due=taunt_pending_due=-1;
   }
   raid_id=raid->Id;
   auto leader=RaidDefensive::key(bounded(raid->LeaderName));
@@ -116,63 +119,48 @@ void ui_raid_defensive::refresh_roster() {
 }
 
 bool ui_raid_defensive::local_mode() const {
-  return RaidDefensive::local_mode(local_only.get(),transport_zt.get(),transport_rsay.get());
+  return local_only.get();
 }
 bool ui_raid_defensive::rsay_connected() const {
   auto* raid=Zeal::Game::RaidInfo;
-  return !local_mode() && transport_rsay.get() && enabled.get() && raid &&
-         raid->is_in_raid() && roster.contains(self_key);
-}
-std::string ui_raid_defensive::tag_channel_name() const {
-  if(local_mode() || !transport_zt.get())return {};
-  const auto* tags=ZealService::get_instance()->nameplate.get();
-  auto* raid=Zeal::Game::RaidInfo;
-  if(!tags || !raid || !raid->is_in_raid())return {};
-  return RaidDefensive::tag_channel(tags->setting_tag_channel.get());
-}
-int ui_raid_defensive::channel_number() const {
-  if(local_mode() || !transport_zt.get())return -1;
-  // Never use a stale channel after a /tag channel change or raid departure.
-  const auto name=tag_channel_name();
-  if(name.empty() || name!=active_channel)return -1;
-  const int slot=Zeal::Game::get_channel_number(name.c_str());
-  return RaidDefensive::transport_slot(local_mode(),slot);
+  return RaidDefensive::raid_sharing_allowed(enabled.get(),local_mode(),
+      raid && raid->is_in_raid(),roster.contains(self_key));
 }
 
 bool ui_raid_defensive::send_payload(const std::string& payload) {
-  if(local_mode() || !enabled.get() || !identify() || !roster.contains(self_key)) {
-    if(debug_mode && local_mode())debug_log("Local only; not sent: "+payload);
+  if(!identify() || !rsay_connected()) {
+    if(debug_mode)debug_log("No shared raid chat; not sent: "+payload);
     return false;
   }
-  bool sent=false;
-  if(rsay_connected()) {
-    const auto wire=RaidDefensive::raid_wire(payload);
-    if(!wire.empty()) {
-      if(debug_mode)debug_log("TX rsay: "+wire);
-      Zeal::Game::send_raid_chat(wire);sent=true;
-    }
-  }
-  const int slot=channel_number();
-  if(slot>=0) {
-    const auto wire=RaidDefensive::protocol_wire(payload);
-    if(debug_mode)debug_log("TX "+active_channel+": "+wire);
-    Zeal::Game::send_to_channel(slot,wire.c_str());sent=true;
-  }
-  if(debug_mode && !sent)debug_log("No enabled connected transport; not sent: "+payload);
-  return sent;
+  const auto wire=RaidDefensive::raid_wire(payload);
+  if(wire.empty())return false;
+  if(debug_mode)debug_log("TX rsay: "+wire);
+  Zeal::Game::send_raid_chat(wire);
+  return true;
 }
 bool ui_raid_defensive::send(RaidDefensive::Kind kind,int reuse,int active) {
   return send_payload(RaidDefensive::encode(kind,reuse,active));
 }
 
-void ui_raid_defensive::send_local_status(RaidDefensive::Kind kind) {
-  if (!roster.warrior(self_key) || !ui->disciplines) return;
+bool ui_raid_defensive::send_local_status(RaidDefensive::Kind kind) {
+  if (!roster.warrior(self_key) || !ui->disciplines) return false;
   int reuse=-1, active=0;
-  if (!ui->disciplines->defensive_status(reuse,active) || reuse<0) return;
+  if (!ui->disciplines->defensive_status(reuse,active) || reuse<0) return false;
   active=(std::clamp)(active,0,(std::min)(reuse,RaidDefensive::max_active));
   if (kind==RaidDefensive::Kind::Lockout) active=0;
-  if (kind!=RaidDefensive::Kind::Status && reuse==0) return;
-  send(kind,reuse,active);
+  if (kind!=RaidDefensive::Kind::Status && reuse==0) return false;
+  return send(kind,reuse,active);
+}
+
+// Use the native, argument-free command. No activation, target or raid chat.
+void ui_raid_defensive::check_discipline(int64_t now) {
+  const auto* raid=Zeal::Game::RaidInfo;
+  const auto* player=Zeal::Game::get_char_info();
+  if(!enabled.get() || suspended || !raid || !raid->is_in_raid() ||
+     !player || player->Class!=1 || player->Level<55 || !roster.warrior(self_key,55) || !ui->disciplines || ui->disciplines->groups_enabled() ||
+     !Zeal::Game::get_game() || !Zeal::Game::get_self() || !disc_check.request(now))return;
+  if(debug_mode)debug_log("Checking shared discipline cooldown with /disc");
+  ForwardCommand("/disc");
 }
 
 // Server AA timers are observed even while the panel is disabled so enabling
@@ -253,6 +241,24 @@ int ui_raid_defensive::local_di_remaining() const {
   return 0;
 }
 void ui_raid_defensive::observe_combat_text(const char* msg,int color) {
+  if(msg && color==USERCOLOR_DISCIPLINES && enabled.get() && !suspended && ui->disciplines &&
+     !ui->disciplines->groups_enabled()) {
+    const int seconds=DisciplineTimers::parse_status(msg);
+    if(seconds>=0 && identify()) {
+      const auto* c=Zeal::Game::get_char_info();
+      if(c && c->Class==1 && c->Level>=55) {
+        disc_check.resolved();
+        const bool corrected=ui->disciplines->correct_shared_status(seconds);
+        if(corrected) {
+          // Only relay a correction in an actual raid. A pending sync bundle
+          // will carry it instead of generating an extra message.
+          disc_correction=rsay_connected();last_update=-1;
+        }
+        if(debug_mode)debug_log("Server discipline cooldown: "+std::to_string(seconds)+" seconds");
+      }
+      return;
+    }
+  }
   if(!msg || !enabled.get() || suspended ||
      (color!=USERCOLOR_DISCIPLINES && color!=USERCOLOR_SPELL_WORN_OFF &&
       color!=USERCOLOR_OTHERS_SPELLS && color!=USERCOLOR_SPELLS))return;
@@ -312,50 +318,22 @@ bool ui_raid_defensive::packet(UINT opcode,char* buffer,UINT len) {
   return false;
 }
 
-bool ui_raid_defensive::incoming(const char* msg,int color) {
-  if (!msg || (!strstr(msg,"ZEAL_RD1 ") && !strstr(msg,"ZEAL_RTO1 ")) || !Zeal::Game::is_in_game()) return false;
-  const auto* tags=ZealService::get_instance()->nameplate.get();
-  if(!tags)return false;
-  const auto name=RaidDefensive::tag_channel(tags->setting_tag_channel.get());
-  if(name.empty())return false;
-  const int slot=Zeal::Game::get_channel_number(name.c_str());
-  if(slot<0 || slot>=10)return false;
-  const bool suppress=tags->setting_tag_suppress.get();
-  if(color==USERCOLOR_ECHO_CHAT_1+slot) {
-    // Echoes are only for display; never apply our own reports a second time.
-    return suppress && RaidDefensive::valid_echo(msg);
-  }
-  if(color!=USERCOLOR_CHAT_1+slot)return false;
-  // Validate the legacy display line before extracting the server-attributed sender.
-  const auto order=RaidDefensive::parse_order(msg);
-  const auto event=RaidDefensive::parse_chat(msg);
-  if(order.kind==RaidDefensive::OrderKind::Invalid && event.message.kind==RaidDefensive::Kind::Invalid)return false;
-  const std::string_view line(msg);
-  const auto quote=line.find('\'');
-  const auto sender=order.kind!=RaidDefensive::OrderKind::Invalid?order.sender:event.sender;
-  if(channel_number()==slot)
-    receive_report(sender,line.substr(quote+1,line.size()-quote-2),false);
-  return suppress;
-}
-
-void ui_raid_defensive::receive_report(std::string_view sender,std::string_view payload,bool rsay) {
-  const auto line=RaidDefensive::protocol_legacy_line(sender,payload);
+void ui_raid_defensive::receive_report(std::string_view sender,std::string_view wire) {
+  const auto line=RaidDefensive::raid_report_line(sender,wire);
   if(line.empty())return;
   const auto order=RaidDefensive::parse_order(line);
   const auto event=RaidDefensive::parse_chat(line);
   if(order.kind==RaidDefensive::OrderKind::Invalid && event.message.kind==RaidDefensive::Kind::Invalid)return;
-  if(debug_mode)debug_log(std::string(rsay?"RX rsay ":"RX Zt ")+line);
-  if(local_mode() || !enabled.get() || suspended || !identify() ||
-     (rsay?!transport_rsay.get():channel_number()<0))return;
+  if(debug_mode)debug_log("RX rsay "+line);
+  if(local_mode() || !enabled.get() || suspended || !identify())return;
   const auto id=RaidDefensive::key(sender);
   if(id==self_key)return;
   refresh_roster();
-  if(!roster.contains(self_key) || !roster.contains(id)) {
+  if(!rsay_connected() || !roster.contains(id)) {
     if(debug_mode)debug_log("RX ignored: sender or receiver outside raid");
     return;
   }
   const auto now=now_seconds();
-  if(transport_dedup.duplicate(id,payload,rsay,now))return;
   if(order.kind!=RaidDefensive::OrderKind::Invalid) {
     const bool accepted=incoming_order(order);
     if(debug_mode)debug_log(accepted?"Order message handled":"Order message rejected");
@@ -364,6 +342,7 @@ void ui_raid_defensive::receive_report(std::string_view sender,std::string_view 
   if(event.message.kind==RaidDefensive::Kind::Sync || event.message.kind==RaidDefensive::Kind::Sync2) {
     const bool legacy=event.message.kind==RaidDefensive::Kind::Sync;
     last_seen_sync=now;
+    auto_sync.clear(); // This raid-wide request also solicits our missing statuses.
     if(is_leader() && (legacy || event.message.reuse!=order_revision || order_changed()))
       request_order_snapshot(now);
     schedule_sync_reply(now,legacy);
@@ -374,13 +353,11 @@ void ui_raid_defensive::receive_report(std::string_view sender,std::string_view 
 }
 
 void ui_raid_defensive::schedule_sync_reply(int64_t now,bool legacy,bool self) {
-  if(!roster.tank(self_key) || RaidDefensive::sync_recent(last_reply,now))return;
+  if(!roster.tank(self_key))return;
   // Overlapping requests get one response; a pending Beta 25 request needs
   // the legacy individual messages so older clients can consume them.
   if(reply_due>=0) {reply_legacy=reply_legacy||legacy;return;}
-  unsigned hash=0;
-  for(auto c:self_key)hash=hash*31+static_cast<unsigned char>(c);
-  reply_due=now+1+(self?0:hash%5);
+  reply_due=RaidDefensive::sync_reply_due(now,last_reply,self_key,self);
   reply_legacy=legacy;
 }
 bool ui_raid_defensive::send_sync_bundle(int64_t now) {
@@ -398,13 +375,15 @@ bool ui_raid_defensive::send_sync_bundle(int64_t now) {
   if(di>=0){last_di=di;last_di_deadline=now+di;last_di_send=now;}
   return true;
 }
-void ui_raid_defensive::sync(bool legacy) {
-  if (!enabled.get() || !identify()) return;
+void ui_raid_defensive::sync(bool legacy,bool automatic) {
+  if (!enabled.get() || suspended || !identify()) return;
   refresh_roster();
-  if(local_mode()) {
+  const auto* raid=Zeal::Game::RaidInfo;
+  if(!automatic)check_discipline(now_seconds());
+  if(local_mode() || !raid || !raid->is_in_raid()) {
     last_update=-1;
     render();
-    Zeal::Game::print_chat("Raid Defensive: local roster refreshed; no messages sent.");
+    Zeal::Game::print_chat("Raid Defensive: local display refreshed; no raid messages sent.");
     return;
   }
   const auto now=now_seconds();
@@ -412,16 +391,18 @@ void ui_raid_defensive::sync(bool legacy) {
   // the response window is unnecessary. Keep the original per-client limit.
   const auto last=(std::max)(last_request,last_seen_sync);
   if (RaidDefensive::sync_recent(last,now)) {
-    Zeal::Game::print_chat("Raid Defensive: sync available again in %d seconds.",static_cast<int>(30-(now-last)));
+    if(!automatic)Zeal::Game::print_chat("Raid Defensive: sync available again in %d seconds.",static_cast<int>(RaidDefensive::sync_interval-(now-last)));
     return;
   }
   const int known=order_known?(is_leader()?(published_order_valid?order_revision:0):received_order_revision):0;
   if (send(legacy?RaidDefensive::Kind::Sync:RaidDefensive::Kind::Sync2,known)) {
     last_request=last_seen_sync=now;
+    auto_sync.clear();
     if(is_leader() && (legacy || order_changed()))request_order_snapshot(now);
-    Zeal::Game::print_chat("Raid Defensive: requesting tank statuses%s.",legacy?" (legacy)":"");
+    if(automatic)debug_log("Automatic Sync: requesting tank statuses");
+    else Zeal::Game::print_chat("Raid Defensive: requesting tank statuses%s.",legacy?" (legacy)":"");
     schedule_sync_reply(now,legacy,true);
-  } else Zeal::Game::print_chat("Raid Defensive: join a raid and enable a connected transport (/raiddef rsay on or /raiddef channel on).");
+  } else if(!automatic)Zeal::Game::print_chat("Raid Defensive: join a raid and enable sharing (/raiddef local off).");
 }
 
 void ui_raid_defensive::save_position(bool force) {
@@ -550,14 +531,18 @@ bool ui_raid_defensive::permitted(const std::string& id, RaidDefensive::EditMode
   return RaidDefensive::may_edit(mode,id==leader_key,check_officer && officer(id),it->second.cls==1);
 }
 bool ui_raid_defensive::can_set_mode() const {
+  const auto* raid=Zeal::Game::RaidInfo;
+  if(!raid || !raid->is_in_raid())return false;
   return enabled.get() && RaidDefensive::may_set_edit_mode(local_mode(),roster.contains(self_key),is_leader());
 }
 const std::vector<std::string>& ui_raid_defensive::displayed_rotation() const {
   return local_mode()?local_rotation:rotation;
 }
 bool ui_raid_defensive::can_edit() const {
+  const auto* raid=Zeal::Game::RaidInfo;
+  if(!raid || !raid->is_in_raid())return false;
   if(local_mode())return enabled.get() && permitted(self_key,local_edit_mode);
-  if(!enabled.get() || !channel_connected || !order_known || leader_key.empty() || !permitted(self_key,edit_mode))return false;
+  if(!enabled.get() || !raid_connected || !order_known || leader_key.empty() || !permitted(self_key,edit_mode))return false;
   if(is_leader())return true;
   // A guild officer who is not a warrior must be visible to the leader for
   // guild rank verification. Do not display an edit control when out of zone.
@@ -729,7 +714,7 @@ void ui_raid_defensive::cancel_drag() {
   drag_source.clear();drag_hover.clear();pending_drop_source.clear();pending_drop_target.clear();dragging=drag_allowed=false;
 }
 void ui_raid_defensive::begin_drag(Zeal::GameUI::BasicWnd* b,int x,int y) {
-  cancel_drag();if(!enabled.get() || !visible.get() || suspended || !identify())return;
+  cancel_drag();if(!enabled.get() || !visible.get() || suspended || !identify() || !roster.contains(self_key))return;
   for(size_t i=0;i<visible_rows;++i)if(rows[i].name==b && b->IsVisible && !shown_keys[i].empty()){
     drag_source=shown_keys[i];drag_x=x;drag_y=y;drag_allowed=can_edit();return;
   }
@@ -764,7 +749,7 @@ void ui_raid_defensive::toggle_tag(size_t index) {
      now_seconds()<death->second.second)available=false;
   if(!RaidDefensive::may_tag_tank(roster.contains(self_key),available,it->second.cls))return;
   auto* tags=ZealService::get_instance()->nameplate.get();
-  if(tags && tags->toggle_yellow_arrow(entity,local_mode(),!transport_rsay.get()))last_update=-1;
+  if(tags && tags->toggle_yellow_arrow(entity,local_mode()))last_update=-1;
 }
 void ui_raid_defensive::set_all_tanks(bool value) {
   cancel_drag();show_all_tanks.set(value);page=0;selected.clear();pending_target.clear();last_update=-1;render();
@@ -829,7 +814,11 @@ void ui_raid_defensive::clean() {
 }
 void ui_raid_defensive::render() {
   if (!wnd || suspended || !enabled.get() || !visible.get()) return;
-  const auto warriors=roster.tanks(displayed_rotation(),show_all_tanks.get());
+  const auto* raid=Zeal::Game::RaidInfo;
+  const bool in_raid=raid && raid->is_in_raid();
+  const auto* c=Zeal::Game::get_char_info();
+  const RaidDefensive::Member self=c?RaidDefensive::Member{bounded(c->Name),c->Class,c->Level}:RaidDefensive::Member{};
+  const auto warriors=RaidDefensive::display_tanks(roster,displayed_rotation(),show_all_tanks.get(),in_raid,self);
   const auto pages=RaidDefensive::page_count(warriors.size(),visible_rows);
   page=(std::min)(page,pages-1);
   auto now=now_seconds();
@@ -838,8 +827,8 @@ void ui_raid_defensive::render() {
     debug_edit=static_cast<int>(editable);
     debug_log(editable?"Order editing allowed":"Order editing restricted");
   }
-  cell(info,roster.members.empty()?"No raid":local_mode()?"Local only":!channel_connected?"No transport":!order_known?"Waiting for order":rsay_connected()?(channel_number()>=0?"Raid + Zt":"Raid chat"):active_channel,gray);
-  cell(name_header,show_all_tanks.get()?"Tank":"Warrior",white);
+  cell(info,!in_raid?(warriors.empty()?"No raid":"Solo - local timers"):roster.members.empty()?"No raid":local_mode()?"Local only":!raid_connected?"No raid chat":!order_known?"Waiting for order":"Raid chat",gray);
+  cell(name_header,(show_all_tanks.get() || (!in_raid && self.cls!=1))?"Tank":"Warrior",white);
   cell(all_button,show_all_tanks.get()?"War":"ALL",show_all_tanks.get()?blue:white);
   if(mode_button) {
     const auto displayed_mode=local_mode()?local_edit_mode:edit_mode;
@@ -922,8 +911,8 @@ void ui_raid_defensive::render() {
     auto* tags=ZealService::get_instance()->nameplate.get();
     const bool marked=available && tags && tags->has_yellow_arrow(const_cast<Zeal::GameStructures::Entity*>(entity));
     const bool taggable=tags && RaidDefensive::may_tag_tank(roster.contains(self_key),available,member.cls);
-    if(r.tag){r.tag->IsVisible=!marked;r.tag->IsEnabled=taggable;}
-    if(r.tag_yellow){r.tag_yellow->IsVisible=marked;r.tag_yellow->IsEnabled=taggable;}
+    if(r.tag){r.tag->IsVisible=in_raid && !marked;r.tag->IsEnabled=in_raid && taggable;}
+    if(r.tag_yellow){r.tag_yellow->IsVisible=in_raid && marked;r.tag_yellow->IsEnabled=in_raid && taggable;}
 
   }
 }
@@ -936,34 +925,36 @@ void ui_raid_defensive::update() {
   if (last_update==now) return;
   last_update=now;
   refresh_roster();
+  const auto* raid=Zeal::Game::RaidInfo;
+  const bool member=raid && raid->is_in_raid() && roster.contains(self_key);
+  const DWORD current_raid=member?raid->Id:0;
+  if(!member) {disc_member=false;disc_raid_id=0;disc_check.resolved();disc_correction=false;}
+  else if(!disc_member || (current_raid && current_raid!=disc_raid_id)) {
+    disc_member=true;disc_raid_id=current_raid;disc_correction=false;
+    check_discipline(now);
+  }
   if(!pending_drop_source.empty()) {
     auto source=std::move(pending_drop_source),target=std::move(pending_drop_target);
     pending_drop_source.clear();pending_drop_target.clear();drop_warrior(source,target);
   }
   target_pending();
-  const auto desired_channel=tag_channel_name();
-  if(active_channel!=desired_channel) {
-    if(debug_mode)debug_log("Tag channel changed: "+desired_channel);
-    last_di=-1;defensive_ready.reset();taunt_ready.reset();defensive_down.reset();
-    roster.disconnect();order_assembly.clear();outgoing_order.clear();
-    channel_connected=false;active_channel=desired_channel;
-    reply_due=pending_due=taunt_pending_due=-1;
-    last_order_query=-100;
-    if(!is_leader()){order_known=false;received_order_revision=0;}
-  }
-  const bool connected=rsay_connected() || channel_number()>=0;
-  if(debug_mode && connected!=channel_connected)debug_log(connected?"Shared transport connected":"Shared transport disconnected");
-  if (channel_connected && !connected) {
-    last_seen_sync=-100;reply_due=-1;reply_legacy=false;
+  const bool connected=rsay_connected();
+  if(debug_mode && connected!=raid_connected)debug_log(connected?"Raid chat connected":"Raid chat disconnected");
+  if (raid_connected && !connected) {
+    auto_sync.clear();last_seen_sync=-100;reply_due=-1;reply_legacy=false;
     last_di=-1;defensive_ready.reset();taunt_ready.reset();defensive_down.reset();
     roster.disconnect();order_assembly.clear();outgoing_order.clear();
     if(!is_leader()){order_known=false;received_order_revision=0;}
   }
-  if(connected && !channel_connected) {
+  if(connected && !raid_connected) {
+    // A request may already have arrived after joining but before this tick.
+    if(!RaidDefensive::sync_recent(last_seen_sync,now))auto_sync.arm(now,self_key);
     if(is_leader()){published_order_valid=false;order_due=now;}
     else {order_known=false;received_order_revision=0;last_order_query=-100;}
   }
-  channel_connected=connected;
+  raid_connected=connected;
+  if(!connected)auto_sync.clear();
+  if(connected && auto_sync.ready(now,last_request,last_seen_sync))sync(false,true);
   if(connected && !is_leader() && !leader_key.empty() && !order_known && last_order_query<0) {
     if(send_order(std::string(RaidDefensive::order_prefix)+"Q"))last_order_query=now;
   }
@@ -976,40 +967,48 @@ void ui_raid_defensive::update() {
     }
   }
   if (pending_due>=0) {
-    if (now-pending_due<=3) send_local_status(pending);
+    if (now-pending_due<=3 && send_local_status(pending))disc_correction=false;
     pending_due=-1;
   }
   if(taunt_pending_due>=0) {
     if(now-taunt_pending_due<=3)send_taunt_status(taunt_pending);
     taunt_pending_due=-1;
   }
-  const bool sync_reply=connected && reply_due>=0 && now>=reply_due;
+  const bool sync_reply=connected && reply_due>=0 && now>=reply_due && !disc_check.pending(now);
   bool combined_reply=false,legacy_reply=false;
   if (sync_reply) {
     reply_due=-1;last_reply=now;
     legacy_reply=reply_legacy;reply_legacy=false;
     if(legacy_reply) {
-      send_local_status(RaidDefensive::Kind::Status);
+      if(send_local_status(RaidDefensive::Kind::Status))disc_correction=false;
       send_taunt_status(RaidDefensive::Kind::TauntStatus);
-    } else combined_reply=send_sync_bundle(now);
+    } else {combined_reply=send_sync_bundle(now);if(combined_reply)disc_correction=false;}
   }
   if(connected && roster.tank(self_key)) {
     const int di=local_di_remaining();
     const auto deadline=now+di;
-    // A report on initial shared connection, buff presence change, recast,
-    // explicit Sync or expiration. No per-tick or local-only messages.
-    if(di>=0 && !combined_reply && (legacy_reply || last_di<0 || (di==0)!=(last_di==0) ||
+    // Initial DI is included in the queued combined recovery report. Later
+    // buff changes, recasts and expiration are still immediate.
+    const bool waiting_initial=last_di<0 && (auto_sync.pending() || reply_due>=0);
+    if(di>=0 && !waiting_initial && !combined_reply && (legacy_reply || last_di<0 || (di==0)!=(last_di==0) ||
                  (di>0 && deadline>last_di_deadline+8)) && now-last_di_send>=1) {
       if(send(RaidDefensive::Kind::DIStatus,di,0)){last_di=di;last_di_deadline=deadline;last_di_send=now;}
     }
     if(roster.warrior(self_key)) {
       int reuse=-1,active=0;
       if(ui->disciplines)ui->disciplines->defensive_status(reuse,active);
-      if(defensive_down.observe(reuse>=0?active:-1) && reuse>0)send(RaidDefensive::Kind::DefensiveDown,reuse,0);
-      if(defensive_ready.observe(reuse) && !legacy_reply)send(RaidDefensive::Kind::Status,0,0);
+      const bool down=defensive_down.observe(reuse>=0?active:-1);
+      const bool ready=defensive_ready.observe(reuse);
+      bool corrected_sent=false;
+      if(disc_correction && !auto_sync.pending() && reply_due<0 && !disc_check.pending(now)) {
+        corrected_sent=send_local_status(RaidDefensive::Kind::Status);
+        if(corrected_sent)disc_correction=false;
+      }
+      if(down && reuse>0 && !disc_correction && !corrected_sent && !combined_reply && !legacy_reply)send(RaidDefensive::Kind::DefensiveDown,reuse,0);
+      if(ready && !disc_correction && !corrected_sent && !combined_reply && !legacy_reply)send(RaidDefensive::Kind::Status,0,0);
       if(taunt_ready.observe(local_taunt_remaining()) && !legacy_reply)send(RaidDefensive::Kind::TauntStatus,0,0);
     }
-  } else {last_di=-1;defensive_ready.reset();taunt_ready.reset();defensive_down.reset();}
+  } else {last_di=-1;defensive_ready.reset();taunt_ready.reset();defensive_down.reset();disc_correction=false;}
   if (wnd && restore_pending) {
     restore_position();restore_pending=false;
     wnd->show(visible.get(),visible.get());
@@ -1021,7 +1020,7 @@ void ui_raid_defensive::reset_transport() {
   local_rotation=rotation;local_edit_mode=edit_mode;page=0;
   last_di=-1;defensive_ready.reset();taunt_ready.reset();defensive_down.reset();
   roster.disconnect();order_assembly.clear();outgoing_order.clear();outgoing_index=0;
-  transport_dedup.clear();last_seen_sync=-100;last_request=last_reply=-100;reply_legacy=false;received_order_revision=0;published_order_valid=false;active_channel.clear();channel_connected=false;order_known=false;
+  auto_sync.clear();last_seen_sync=-100;last_request=last_reply=-100;reply_legacy=false;received_order_revision=0;published_order_valid=false;raid_connected=false;order_known=false;
   order_due=reply_due=pending_due=taunt_pending_due=-1;
   last_order_query=last_order_reply=last_request=last_reply=-100;
   last_update=-1;render();
@@ -1053,21 +1052,8 @@ bool ui_raid_defensive::command(const std::vector<std::string>& args) {
     if(args.size()==2)set_all_tanks(!show_all_tanks.get());
     else if(args.size()==3 && (args[2]=="on" || args[2]=="off"))set_all_tanks(args[2]=="on");
     else Zeal::Game::print_chat("Usage: /raiddef all [on|off]");
-  } else if(args.size()>=2 && (args[1]=="channel" || args[1]=="rsay")) {
-    const bool raid=args[1]=="rsay";
-    auto& option=raid?transport_rsay:transport_zt;
-    if(args.size()==3 && (args[2]=="on" || args[2]=="off")) {
-      const bool next=args[2]=="on";
-      if(next!=option.get()) {option.set(next);reset_transport();}
-    } else if(args.size()!=2) {
-      Zeal::Game::print_chat("Usage: /raiddef %s [on|off]",args[1].c_str());return true;
-    }
-    Zeal::Game::print_chat("Raid Defensive: Zt channel %s; raid chat %s; master local %s.",
-        transport_zt.get()?"ON":"OFF",transport_rsay.get()?"ON":"OFF",local_only.get()?"ON":"OFF");
-    if(channel_number()>=0)Zeal::Game::print_chat("Raid Defensive: joined tag channel %s.",active_channel.c_str());
-    if(local_mode())Zeal::Game::print_chat("Raid Defensive: local only; all tracker broadcasts disabled.");
   } else if (args.size()==2 && args[1]=="off") {
-    hide(); enabled.set(false); transport_dedup.clear();last_seen_sync=-100;last_request=last_reply=-100;reply_legacy=false;received_order_revision=0;published_order_valid=false;roster.clear(); death_transitions.clear();pending_target.clear();active_channel.clear();channel_connected=false;leader_key.clear();order_known=false;order_assembly.clear();outgoing_order.clear();order_due=-1;last_order_query=-100; reply_due=pending_due=taunt_pending_due=-1;
+    hide(); enabled.set(false); disc_member=disc_correction=false;disc_check.resolved();auto_sync.clear();last_seen_sync=-100;last_request=last_reply=-100;reply_legacy=false;received_order_revision=0;published_order_valid=false;roster.clear(); death_transitions.clear();pending_target.clear();raid_connected=false;leader_key.clear();order_known=false;order_assembly.clear();outgoing_order.clear();order_due=-1;last_order_query=-100; reply_due=pending_due=taunt_pending_due=-1;
     Zeal::Game::print_chat("Raid Defensive disabled; announcements off.");
   } else if (args.size()==2 && args[1]=="hide") hide();
   else if (args.size()==2 && args[1]=="sync") sync();
@@ -1091,27 +1077,27 @@ bool ui_raid_defensive::command(const std::vector<std::string>& args) {
     last_update=-1; restore_pending=true; update();
     if (!wnd) Zeal::Game::print_chat("Raid Defensive XML missing; merge the Beta UI files and reload UI.");
     if (local_mode()) Zeal::Game::print_chat("Raid Defensive: local only; all tracker broadcasts disabled.");
-    else if (!rsay_connected() && channel_number()<0) Zeal::Game::print_chat("Raid Defensive: waiting for an enabled raid transport.");
-    else Zeal::Game::print_chat("Raid Defensive enabled. Use Sync to request known timers.");
-  } else Zeal::Game::print_chat("Usage: /raiddef [on|off|show|hide|sync [legacy]|up|down|resetorder|permissions <everyone|tanks|leaders|raidleader>|channel [on|off]|rsay [on|off]|local [on|off]|debug [on|off]]");
+    else if (!rsay_connected()) Zeal::Game::print_chat("Raid Defensive: local timers only until raid chat is available.");
+    else Zeal::Game::print_chat("Raid Defensive enabled. Timers sync automatically; use Sync to refresh.");
+  } else Zeal::Game::print_chat("Usage: /raiddef [on|off|show|hide|sync [legacy]|up|down|resetorder|permissions <everyone|tanks|leaders|raidleader>|local [on|off]|debug [on|off]]");
   return true;
 }
 ui_raid_defensive::ui_raid_defensive(ZealService* zeal,UIManager* manager):ui(manager) {
+  IO_ini settings(IO_ini::kZealIniFilename);
+  if(!settings.getValue<bool>("Zeal","RaidDefensiveRaidOnlyMigrated")) {
+    if(settings.exists("Zeal","RaidDefensiveTransportRsay") &&
+       !settings.getValue<bool>("Zeal","RaidDefensiveTransportRsay"))local_only.set(true);
+    settings.setValue<bool>("Zeal","RaidDefensiveRaidOnlyMigrated",true);
+  }
   zeal->callbacks->AddGeneric([this](){init();},callback_type::InitUI);
   zeal->callbacks->AddGeneric([this](){cancel_drag();save_position(true); pending_target.clear(); suspended=true; restore_pending=true; if(wnd)wnd->show(0,false);},callback_type::DeactivateUI);
   zeal->callbacks->AddGeneric([this](){clean();},callback_type::CleanUI);
-  zeal->callbacks->AddGeneric([this](){cancel_drag();suspended=false;restore_pending=true;last_update=-1;pending_due=reply_due=taunt_pending_due=-1;debug_rows.clear();if(debug_mode)debug_log("Entered zone");},callback_type::EnterZone);
-  zeal->callbacks->AddGeneric([this](){cancel_drag();save_position(true);character.clear();self_key.clear();aa_owner.clear();aa_snapshot={};aa_received=-1;transport_dedup.clear();last_seen_sync=-100;last_request=last_reply=-100;reply_legacy=false;received_order_revision=0;published_order_valid=false;roster.clear(); death_transitions.clear();suspended=true;restore_pending=true;},callback_type::CharacterSelect);
+  zeal->callbacks->AddGeneric([this](){cancel_drag();suspended=false;restore_pending=true;last_update=-1;disc_member=disc_correction=false;disc_check.resolved();pending_due=reply_due=taunt_pending_due=-1;debug_rows.clear();auto_sync.clear();auto_sync.arm(now_seconds(),self_key);if(debug_mode)debug_log("Entered zone");},callback_type::EnterZone);
+  zeal->callbacks->AddGeneric([this](){cancel_drag();save_position(true);character.clear();self_key.clear();disc_member=disc_correction=false;disc_check={};disc_raid_id=0;aa_owner.clear();aa_snapshot={};aa_received=-1;auto_sync.clear();last_seen_sync=-100;last_request=last_reply=-100;reply_legacy=false;received_order_revision=0;published_order_valid=false;roster.clear(); death_transitions.clear();suspended=true;restore_pending=true;},callback_type::CharacterSelect);
   zeal->callbacks->AddGeneric([this](){update();},callback_type::MainLoop);
   zeal->callbacks->AddPacket([this](UINT op,char* b,UINT n){return packet(op,b,n);},callback_type::WorldMessage);
-  zeal->chat_hook->add_incoming_chat_callback([this](const char* msg,int color){return incoming(msg,color);});
-  zeal->chat_hook->add_zeal_message_callback([this](const Zeal::ChatProtocol::Message& msg) {
-    // The generic dispatcher has already checked the numbered channel and excluded echoes.
-    if(channel_number()>=0)receive_report(msg.sender,msg.payload,false);
-  });
   zeal->chat_hook->add_incoming_rsay_sender_callback([this](std::string_view sender,std::string_view wire) {
-    const auto payload=RaidDefensive::raid_payload(wire);
-    if(!payload.empty())receive_report(sender,payload,true);
+    receive_report(sender,wire);
   });
   zeal->chat_hook->add_print_chat_callback([this](const char* msg,int color){observe_combat_text(msg,color);});
   zeal->commands_hook->Add("/raiddef",{}, "Track raid Warrior Defensive and Area Taunt; select and reorder tanks (opt-in).",[this](const auto& args){return command(args);});

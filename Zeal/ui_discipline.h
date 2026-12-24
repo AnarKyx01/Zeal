@@ -9,6 +9,7 @@ class ui_discipline {
   ui_discipline(class ZealService* zeal,class UIManager* manager);
   bool defensive_status(int& reuse, int& active);
   bool affects_defensive(int id) const;
+  bool correct_shared_status(int seconds);
   bool groups_enabled() const { return groups.get(); }
  private:
   void init();

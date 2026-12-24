@@ -366,4 +366,14 @@ FodyWeavers.xsd
 build.bat
 CONTEXT.md
 Assistbar.txt
+
+# Personal development tasks (never publish or package)
 /TODO.md
+
+# Local-only dual-build inputs, guide, and output; do not publish
+/Private-Range/
+/Build-Beta.ps1
+/BETA*-START-HERE.md
+/Beta-output/
+/public-beta/
+/UPSTREAM-PR-PLAN.md

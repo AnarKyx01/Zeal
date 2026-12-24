@@ -58,5 +58,21 @@ int main(){
   assert(t.remaining(*fur,1000,true)==3114);
   auto ash=find(7,65,5); t.confirm(*ash,65,1000,true); assert(t.active(*ash,1001)==-1);
   t.zone(); assert(t.active(*ash,1001)==0);
+  assert(parse_status("You are ready to use a new discipline now.")==0);
+  assert(parse_status("You can use a new discipline in 10 minutes 19 seconds.")==619);
+  assert(parse_status("You can use a new discipline in 1 minute 1 second.")==61);
+  assert(parse_status("You can use a new discipline in 19 seconds.")==19);
+  assert(parse_status("You can use a new discipline in 72 minutes.")==4320);
+  for(auto bad:{"You can use a new discipline in 72 minutes 1 second.","You can use a new discipline in 1 minute 60 seconds.","You can use a new discipline in -2 seconds.","You can use a new discipline in 99999999999999 seconds.","Bob says 'You are ready to use a new discipline now.'","You are ready to use a new discipline now. extra","You can use a new discipline in 10 minutes 19 seconds"})assert(parse_status(bad)==-1);
+  StatusCheck q;assert(q.request(100));assert(q.pending(102));assert(!q.pending(103));assert(!q.request(129));assert(q.request(130));q.resolved();assert(!q.pending(130));assert(!q.request(131));
+  t={};t.unknown_until=5320;assert(t.correct_shared(619,1000,false));
+  assert(t.remaining(*def,1000,false)==619 && t.remaining(*fur,1000,false)==619);
+  assert(t.active(*def,1000)==0); // cooldown does not prove Defensive active
+  t.confirm(*def,65,1000,false);assert(t.correct_shared(619,1002,false));
+  assert(t.active(*def,1002)==178);assert(t.remaining(*def,1002,false)==619);
+  assert(!t.correct_shared(618,1003,false));assert(t.remaining(*def,1003,false)==618);
+  assert(!t.correct_shared(0,1003,true));assert(t.remaining(*def,1003,false)==618);
+  assert(t.correct_shared(0,1004,false));assert(t.remaining(*def,1004,false)==0 && t.active(*def,1004)==0);
+  assert(!t.correct_shared(-1,1005,false));assert(!t.correct_shared(4321,1005,false));
   assert(clock(630)=="10:30"); assert(clock(3)=="0:03");
 }

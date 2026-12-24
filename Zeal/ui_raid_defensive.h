@@ -1,5 +1,6 @@
 #pragma once
 #include "raid_defensive_tracker.h"
+#include "discipline_timers.h"
 #include "game_ui.h"
 #include "zeal_settings.h"
 #include <array>
@@ -22,8 +23,7 @@ class ui_raid_defensive {
   static int __fastcall OnResize(Zeal::GameUI::SidlWnd* wnd,int unused,int w,int h);
   void restore_position();
   bool packet(UINT opcode, char* buffer, UINT len);
-  bool incoming(const char* msg, int color);
-  void receive_report(std::string_view sender,std::string_view payload,bool rsay);
+  void receive_report(std::string_view sender,std::string_view wire);
   bool send_payload(const std::string& payload);
   bool local_mode() const;
   bool rsay_connected() const;
@@ -31,11 +31,12 @@ class ui_raid_defensive {
 
   void debug_log(const std::string& message) const;
   bool command(const std::vector<std::string>& args);
-  void sync(bool legacy=false);
+  void sync(bool legacy=false,bool automatic=false);
   bool send_sync_bundle(int64_t now);
   void schedule_sync_reply(int64_t now,bool legacy,bool self=false);
   bool send(RaidDefensive::Kind kind, int reuse = 0, int active = 0);
-  void send_local_status(RaidDefensive::Kind kind);
+  bool send_local_status(RaidDefensive::Kind kind);
+  void check_discipline(int64_t now);
   void send_taunt_status(RaidDefensive::Kind kind);
   int local_taunt_remaining() const;
   void observe_aa_timer(char* buffer,UINT len);
@@ -74,8 +75,6 @@ class ui_raid_defensive {
   void reset_order();
   bool incoming_order(const RaidDefensive::OrderMessage& msg);
   void save_order();
-  std::string tag_channel_name() const;
-  int channel_number() const;
   void target_pending();
 
   UIManager* ui;
@@ -93,7 +92,7 @@ class ui_raid_defensive {
   int drag_x=0,drag_y=0;
   bool dragging=false,drag_allowed=false;
   std::vector<std::string> rotation, local_rotation;
-  std::string selected, leader_key, pending_target, active_channel;
+  std::string selected, leader_key, pending_target;
   RaidDefensive::EditMode edit_mode=RaidDefensive::EditMode::Everyone, local_edit_mode=RaidDefensive::EditMode::Everyone;
   RaidDefensive::OrderAssembly order_assembly;
   std::vector<std::string> outgoing_order;
@@ -114,12 +113,8 @@ class ui_raid_defensive {
   bool debug_mode=false;
   std::map<std::string,std::array<int,7>> debug_rows;
   int debug_edit=-1;
-  // Fresh settings prefer raid chat; the tracker itself remains opt-in.
-  // An existing user's saved master local-only setting is respected.
+  // Raid chat is the only shared transport. Local-only is the master opt-out.
   ZealSetting<bool> local_only = {false, "Zeal", "RaidDefensiveLocalOnly", false};
-  ZealSetting<bool> transport_zt = {false, "Zeal", "RaidDefensiveTransportZT", false};
-  ZealSetting<bool> transport_rsay = {true, "Zeal", "RaidDefensiveTransportRsay", false};
-  RaidDefensive::TransportDedup transport_dedup;
   ZealSetting<bool> enabled = {false, "Zeal", "RaidDefensiveEnabled", true};
   ZealSetting<bool> show_all_tanks={false,"Zeal","RaidDefensiveAllTanks",true};
   ZealSetting<bool> visible = {false, "Zeal", "RaidDefensiveVisible", true};
@@ -129,10 +124,14 @@ class ui_raid_defensive {
   int64_t last_update=-1, last_request=-100, last_reply=-100, reply_due=-1, pending_due=-1;
   int64_t last_seen_sync=-100;
   bool reply_legacy=false;
+  RaidDefensive::AutoSync auto_sync;
+  DisciplineTimers::StatusCheck disc_check;
+  bool disc_member=false, disc_correction=false;
+  DWORD disc_raid_id=0;
   RaidDefensive::Kind pending=RaidDefensive::Kind::Invalid;
   int last_activation_id=0;
   int64_t last_activation=-100;
-  bool suspended=false, restore_pending=true, have_position=false, channel_connected=false;
+  bool suspended=false, restore_pending=true, have_position=false, raid_connected=false;
   int saved_x=0, saved_y=0;
   bool have_size=false;
   int saved_w=0,saved_h=0,base_w=0,base_h=0,row_height=0,layout_w=0,layout_h=0;

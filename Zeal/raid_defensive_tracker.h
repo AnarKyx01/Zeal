@@ -78,24 +78,6 @@ inline std::string key(std::string_view name) {
   }
   return out;
 }
-inline bool valid_channel(std::string_view channel) {
-  if (channel.empty() || channel.size() > 30) return false;
-  for (char c : channel)
-    if (!((c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9'))) return false;
-  return true;
-}
-// Zeal's existing tag channels require a Zt prefix and a suffix.
-// Normalize case exactly as NamePlate::join_tag_channel does.
-inline int transport_slot(bool local_only,int slot) {
-  return !local_only && slot>=0 && slot<10 ? slot : -1;
-}
-inline std::string tag_channel(std::string_view name) {
-  if(!valid_channel(name) || name.size()<=2)return {};
-  std::string result(name);
-  for(auto& c:result)if(c>='A' && c<='Z')c=static_cast<char>(c+'a'-'A');
-  if(!result.starts_with("zt"))return {};
-  result[0]='Z';return result;
-}
 enum class Kind { Invalid, Defensive, DefensiveDown, Lockout, Status, Sync, Taunt, TauntStatus, TauntNA, DIStatus, Sync2, Bundle };
 inline bool is_taunt(Kind k) { return k==Kind::Taunt || k==Kind::TauntStatus || k==Kind::TauntNA; }
 struct Message {
@@ -174,8 +156,33 @@ inline std::string encode_bundle(int reuse,int active,int taunt,int di) {
               std::to_string(taunt)+" "+std::to_string(di);
   return parse(result).kind==Kind::Bundle?result:std::string{};
 }
+inline constexpr int sync_interval=30;
 inline bool sync_recent(int64_t last,int64_t now) {
-  return last>=0 && now>=last && now-last<30;
+  return last>=0 && now>=last && now-last<sync_interval;
+}
+inline unsigned sync_jitter(std::string_view id) {
+  unsigned hash=0;
+  for(auto c:id)hash=hash*31+static_cast<unsigned char>(c);
+  return hash%5;
+}
+// Coalesce connection/zone recovery and any Sync heard after recovery starts.
+// Do not discard a recovery request because of a recent raid-wide Sync.
+struct AutoSync {
+  int64_t due=-1;
+  void clear(){due=-1;}
+  bool pending() const {return due>=0;}
+  void arm(int64_t now,std::string_view id) {
+    if(!pending())due=now+2+sync_jitter(id);
+  }
+  bool ready(int64_t now,int64_t last_request,int64_t last_seen) const {
+    return pending() && now>=due && !sync_recent((std::max)(last_request,last_seen),now);
+  }
+};
+// A new joiner may have missed the previous reply. Keep one deferred reply
+// instead of silently discarding its request within the 30-second cooldown.
+inline int64_t sync_reply_due(int64_t now,int64_t last_reply,std::string_view id,bool self) {
+  const auto earliest=sync_recent(last_reply,now)?last_reply+sync_interval:now;
+  return earliest+1+(self?0:sync_jitter(id));
 }
 // Actual sender comes from the channel's server-provided display prefix, not the payload.
 struct Envelope { std::string sender; Message message; };
@@ -224,11 +231,6 @@ inline bool same_guild_officer(int member_guild,int leader_guild,int rank) {
   return member_guild>=0 && leader_guild>=0 && member_guild==leader_guild && guild_officer(rank);
 }
 inline constexpr std::string_view order_prefix="ZEAL_RTO1 ";
-// Beta 24 uses the reserved Zeal transport envelope while keeping the
-// existing feature-specific payload and accepting older incoming reports.
-inline std::string protocol_wire(std::string_view payload) {
-  return "ZT: "+std::string(payload);
-}
 // Legacy tag filter accepts a valid envelope even when the referenced spawn
 // is absent. A sentinel name (not a player or NPC name) prevents applying
 // the ^- prefix to any actual nameplate, even if spawn id 0 ever exists.
@@ -247,30 +249,16 @@ inline std::string_view raid_payload(std::string_view wire) {
      wire.find_first_of("^|'\r\n")!=std::string_view::npos)return {};
   return wire;
 }
-inline constexpr bool local_mode(bool master_local,bool zt,bool rsay) {
-  return master_local || (!zt && !rsay);
+inline constexpr bool raid_sharing_allowed(bool enabled,bool local_only,bool in_raid,bool roster_member) {
+  return enabled && !local_only && in_raid && roster_member;
 }
-// Dual transport may deliver the same authenticated payload twice. Keep
-// a bounded short-lived cache; same-transport retries remain valid.
-struct TransportDedup {
-  struct Seen {bool rsay; int64_t at;};
-  std::map<std::string,Seen> seen;
-  void clear(){seen.clear();}
-  bool duplicate(std::string_view sender,std::string_view payload,bool rsay,int64_t now) {
-    for(auto it=seen.begin();it!=seen.end();)
-      if(now-it->second.at>5 || now<it->second.at)it=seen.erase(it);else ++it;
-    std::string id=std::string(sender)+" "+std::string(payload);
-    auto it=seen.find(id);
-    if(it!=seen.end() && it->second.rsay!=rsay)return true;
-    if(seen.size()>=512 && it==seen.end())seen.erase(seen.begin());
-    seen[id]={rsay,now};return false;
-  }
-};
-inline std::string protocol_legacy_line(std::string_view sender,std::string_view payload) {
+// Only a validated raid-chat envelope is converted to the existing internal
+// sender/payload parser shape. Numbered channel messages never enter here.
+inline std::string raid_report_line(std::string_view sender,std::string_view wire) {
   const auto id=key(sender);
-  if(id.empty() || id=="you" || payload.size()>160 ||
-     (!payload.starts_with(prefix) && !payload.starts_with(order_prefix)))return {};
-  return id+" tells tag, '"+std::string(payload)+"'";
+  const auto payload=raid_payload(wire);
+  if(id.empty() || id=="you" || payload.empty())return {};
+  return id+" tells raid, '"+std::string(payload)+"'";
 }
 
 enum class OrderKind { Invalid, Query, Move, Drop, Reset, Snapshot };
@@ -328,15 +316,6 @@ inline OrderMessage parse_order(std::string_view text) {
     out.kind=OrderKind::Snapshot;
   }
   return out;
-}
-// Server echoes use "You" instead of an actual player name. Normalize for
-// validation only; an echo must never be applied as a remote report.
-inline bool valid_echo(std::string_view line) {
-  const auto space=line.find(' ');
-  if(space==std::string_view::npos || key(line.substr(0,space))!="you")return false;
-  const std::string normalized="self"+std::string(line.substr(space));
-  return parse_chat(normalized).message.kind!=Kind::Invalid ||
-         parse_order(normalized).kind!=OrderKind::Invalid;
 }
 inline std::vector<std::string> order_messages(const std::vector<std::string>& names,EditMode mode,int revision) {
   std::vector<std::string> parts;
@@ -450,7 +429,8 @@ struct State {
     if (last_report>=0 && now-last_report<=5 && m.kind==last.kind &&
         m.kind!=Kind::TauntNA && ready_at>=0) {
       const auto delta=ready_at-(now+m.reuse);
-      if (delta>=-5 && delta<=5 && (!emote_only || emote)) return;
+      if (delta>=-5 && delta<=5 && (!emote_only || emote) &&
+          (m.kind!=Kind::Status || ((last.reuse==0)==(m.reuse==0) && (last.active==0)==(m.active==0)))) return;
     }
     if(m.kind==Kind::TauntNA) {ready_at=-2;active_until=-1;last=m;last_report=now;emote_only=false;return;}
     const auto delta=ready_at-(now+m.reuse);
@@ -588,6 +568,13 @@ struct Roster {
   }
 
 };
+// Solo rows are presentation-only; never add the local character to the raid roster.
+inline std::vector<Member> display_tanks(const Roster& roster,const std::vector<std::string>& order,
+                                         bool all,bool in_raid,const Member& self) {
+  if(in_raid)return roster.tanks(order,all);
+  if(tank_class(self.cls) && !key(self.name).empty())return {self};
+  return {};
+}
 inline size_t page_count(size_t count,size_t capacity=page_size) {
   capacity=(std::max)(size_t{1},capacity);
   return (std::max)(size_t{1},count/capacity+(count%capacity!=0));

@@ -3,6 +3,7 @@
 #include <array>
 #include <cstdint>
 #include <string>
+#include <string_view>
 #include <vector>
 
 namespace DisciplineTimers {
@@ -59,6 +60,45 @@ inline std::string clock(int seconds) {
   seconds=(std::max)(0,seconds);
   return std::to_string(seconds/60)+":"+(seconds%60<10?"0":"")+std::to_string(seconds%60);
 }
+// Parse only the native local discipline status messages, not player chat.
+// -1 means no valid status. The caller additionally verifies the chat color.
+inline int parse_status(std::string_view text) {
+  if(text=="You are ready to use a new discipline now.")return 0;
+  constexpr std::string_view prefix="You can use a new discipline in ";
+  if(!text.starts_with(prefix) || !text.ends_with('.'))return -1;
+  text.remove_prefix(prefix.size());text.remove_suffix(1);
+  auto number=[&](int& n){
+    n=0;size_t i=0;
+    while(i<text.size() && text[i]>='0' && text[i]<='9') {
+      n=n*10+(text[i]-'0');if(n>4320)return false;++i;
+    }
+    if(!i)return false;
+    text.remove_prefix(i);return true;
+  };
+  int first=0,seconds=0;
+  if(!number(first))return -1;
+  if(text==" second" || text==" seconds")return first;
+  if(text.starts_with(" minutes"))text.remove_prefix(8);
+  else if(text.starts_with(" minute"))text.remove_prefix(7);
+  else return -1;
+  if(first>72)return -1;
+  if(!text.empty()) {
+    if(!text.starts_with(' '))return -1;
+    text.remove_prefix(1);
+    if(!number(seconds) || seconds>=60 || (text!=" second" && text!=" seconds"))return -1;
+  }
+  return first*60+seconds<=4320?first*60+seconds:-1;
+}
+// One bounded wait, no retries or polling; throttle independently of raid sync.
+struct StatusCheck {
+  int64_t last=-1, until=-1;
+  bool request(int64_t now) {
+    if(last>=0 && now-last<30)return false;
+    last=now;until=now+3;return true;
+  }
+  bool pending(int64_t now) const {return until>=0 && now<until;}
+  void resolved(){until=-1;}
+};
 struct Tracker {
   // Deadline 0 is unknown (not Ready); a past nonzero deadline is ready.
   std::array<int64_t,3> reuse{};
@@ -70,6 +110,16 @@ struct Tracker {
     reuse[groups?d.group:0]=now+reuse_seconds(d,level);
     active_id=d.id;
     active_until=d.duration?now+d.duration:0;
+  }
+  // Quarm's ungrouped cooldown is shared across all disciplines. Never
+  // infer an activation from this response; preserve known active time only.
+  bool correct_shared(int seconds,int64_t now,bool groups) {
+    if(groups || seconds<0 || seconds>4320 || now<=0)return false;
+    const int previous=reuse[0]?static_cast<int>((std::clamp)(reuse[0]-now,int64_t{0},int64_t{4320})):now>=unknown_until?0:-1;
+    reuse[0]=now+seconds;
+    if(seconds==0)zone();
+    else if(active_until>reuse[0])active_until=reuse[0];
+    return previous<0 || (previous==0)!=(seconds==0) || previous-seconds>2 || seconds-previous>2;
   }
   int remaining(const Discipline& d,int64_t now,bool groups) const {
     const auto deadline=reuse[groups?d.group:0];

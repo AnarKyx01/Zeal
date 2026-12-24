@@ -1,5 +1,4 @@
 #include "../Zeal/raid_defensive_tracker.h"
-#include "../Zeal/zeal_chat_protocol.h"
 #include <cassert>
 #include <iostream>
 using namespace RaidDefensive;
@@ -16,11 +15,27 @@ int main(){
   // Tags must not depend on order-known state or the rotation edit policy.
   assert(!may_edit(EditMode::RaidLeader,false,false,true) && may_tag_tank(true,true,1));
 
-  // Fresh install: tracker remains opt-in; rsay is the default transport.
-  static_assert(!local_mode(false,false,true));
-  static_assert(local_mode(true,true,true));
-  static_assert(local_mode(false,false,false));
-  static_assert(!local_mode(false,true,false));
+  // Beta 28: raid chat is the sole shared route and local mode is the opt-out.
+  for(bool enabled:{false,true})for(bool local:{false,true})
+    for(bool in_raid:{false,true})for(bool member:{false,true})
+      assert(raid_sharing_allowed(enabled,local,in_raid,member)==(enabled && !local && in_raid && member));
+  // Solo view does not create a raid member or change the sharing/rotation state.
+  Roster solo_roster;
+  const Member self_war{"Alice",1,65},self_sk{"Bob",5,65},self_pal{"Carol",3,65};
+  for(bool all:{false,true}) {
+    for(const auto& self:{self_war,self_sk,self_pal}) {
+      const auto visible=display_tanks(solo_roster,{},all,false,self);
+      assert(visible.size()==1 && visible[0].name==self.name);
+      assert(!solo_roster.contains(key(self.name)));
+    }
+    assert(display_tanks(solo_roster,{},all,false,{"Cleric",2,65}).empty());
+    assert(display_tanks(solo_roster,{},all,false,{"",1,65}).empty());
+  }
+  solo_roster.update({self_war,self_sk,self_pal});
+  assert(display_tanks(solo_roster,{},false,true,self_war).size()==1);
+  assert(display_tanks(solo_roster,{},true,true,self_war).size()==3);
+  assert(display_tanks(solo_roster,{},true,false,self_war).size()==1);
+  assert(display_tanks(solo_roster,{},true,false,self_war)[0].name==self_war.name);
   const auto raid_report=encode(Kind::Defensive,630,180);
   const auto raid_message=raid_wire(raid_report);
   assert(raid_message=="ZEALTAG | ^-ZEAL_RD1 Defensive 630 180^ | 0 | 0");
@@ -32,10 +47,10 @@ int main(){
   assert(raid_wire("ZEAL_RD1 Sync^").empty());
   assert(raid_wire("ZEAL_RD1 Sync | 0").empty());
   assert(raid_wire("ZEAL_RD1 Sync'").empty());
-  const auto recovered=parse_chat(protocol_legacy_line("Wilma",raid_payload(raid_message)));
+  const auto recovered=parse_chat(raid_report_line("Wilma",raid_message));
   assert(recovered.sender=="wilma" && recovered.message.kind==Kind::Defensive);
   const auto order_payload=std::string(order_prefix)+"M wilma U";
-  assert(parse_order(protocol_legacy_line("Caple",raid_payload(raid_wire(order_payload)))).kind==OrderKind::Move);
+  assert(parse_order(raid_report_line("Caple",raid_wire(order_payload))).kind==OrderKind::Move);
   // Beta 26: one combined report; strict field validation; compatibility.
   const auto bundle=encode_bundle(630,180,420,480);
   assert(bundle=="ZEAL_RD1 Bundle 630 180 420 480");
@@ -53,9 +68,34 @@ int main(){
   assert(parse(encode(Kind::Sync2,123)).reuse==123);
   assert(parse(encode(Kind::Sync)).kind==Kind::Sync);
   assert(raid_payload(raid_wire(bundle))==bundle);
-  assert(parse_chat(protocol_legacy_line("Wilma",bundle)).message.kind==Kind::Bundle);
+  assert(parse_chat(raid_report_line("Wilma",raid_wire(bundle))).message.kind==Kind::Bundle);
   assert(!sync_recent(-100,100) && sync_recent(100,100) && sync_recent(100,129));
   assert(!sync_recent(100,130) && !sync_recent(100,99));
+  // Beta 28: a connection or zone recovery arms one jittered request.
+  AutoSync alice,bob;
+  alice.arm(100,"alice");bob.arm(100,"bob");
+  assert(alice.due>=102 && alice.due<=106 && bob.due>=102 && bob.due<=106);
+  const auto first=alice.due;
+  alice.arm(101,"alice");assert(alice.due==first); // overlapping recovery events
+  assert(!alice.ready(first-1,-100,-100) && alice.ready(first,-100,-100));
+  // A request actually sent/received satisfies the local queued request, so
+  // both clients don't issue another request on the next update.
+  alice.clear();bob.clear();
+  assert(!alice.ready(110,-100,-100) && !bob.ready(110,-100,-100));
+  // A zoning client remembers a recent request but must recover after cooldown.
+  bob.arm(112,"bob");
+  assert(!bob.ready(129,100,100) && bob.ready(130,100,100));
+  bob.clear();assert(!bob.pending()); // disconnect / local-only / raid leave
+  bob.arm(200,"bob");
+  assert(bob.ready(bob.due,-100,-100)); // fresh raid or restored transport
+  // Responses are staggered; a fast subsequent join is deferred, not ignored.
+  assert(sync_reply_due(100,-100,"alice",true)==101);
+  auto reply=sync_reply_due(100,-100,"bob",false);
+  assert(reply>=101 && reply<=105);
+  auto late=sync_reply_due(110,105,"bob",false);
+  assert(late>=136 && late<=140);
+  assert(sync_reply_due(135,105,"bob",true)==136);
+  // Ready/active timers still use existing validated combined protocol.
   Roster bundled;
   bundled.update({{"Wilma",1,65},{"Paladin",3,65},{"Wizard",12,65},{"Young",1,54}});
   assert(bundled.report({"wilma",b},100));
@@ -69,35 +109,19 @@ int main(){
   assert(!bundled.report({"young",b},100));
   assert(!bundled.report({"wilma",parse(encode(Kind::Sync2,0))},100));
   assert(bundled.report({"wilma",parse(encode(Kind::Status,0,0))},900));
-  TransportDedup dedup;
-  assert(!dedup.duplicate("wilma",raid_report,true,100));
-  assert(dedup.duplicate("wilma",raid_report,false,101));
-  assert(!dedup.duplicate("caple",raid_report,false,101));
-  assert(!dedup.duplicate("wilma",raid_report,true,102));
-  assert(dedup.duplicate("wilma",raid_report,false,103));
-  assert(!dedup.duplicate("wilma",raid_report,false,108));
-  dedup.clear();
-  assert(!dedup.duplicate("wilma",raid_report,true,108));
-  // Reserved transport wraps legacy feature payloads without altering
-  // authorization or parsing the sender from inside the payload.
-  const auto payload=encode(Kind::Defensive,630,180);
-  const auto wire=protocol_wire(payload);
-  assert(wire=="ZT: ZEAL_RD1 Defensive 630 180");
-  const std::string raw="Wilma tells ZtExample:1, '"+wire+"'";
-  const auto message=Zeal::ChatProtocol::parse(raw);
-  assert(message.reserved && message.sender=="Wilma" && message.payload==payload);
-  const auto report=parse_chat(protocol_legacy_line(message.sender,message.payload));
-  assert(report.sender=="wilma" && report.message.kind==Kind::Defensive && report.message.reuse==630);
-  assert(protocol_legacy_line("You",payload).empty());
-  assert(protocol_legacy_line("bad name",payload).empty());
-  assert(protocol_legacy_line("Wilma","BETA 1 Sync").empty());
-  assert(protocol_legacy_line("Wilma",std::string(161,'x')).empty());
+  // Never consume a bare payload, ZT envelope, legacy numbered-channel
+  // line, ordinary chat, or real nameplate tag as a raid status/order.
+  for(const auto& invalid:{raid_report,"ZT: "+raid_report,
+       "Wilma tells ZtExample:1, '"+raid_report+"'",
+       std::string("ZEALTAG | ^Y^ | Wilma | 123"),std::string("ordinary chat")})
+    assert(raid_report_line("Wilma",invalid).empty());
+  assert(raid_report_line("You",raid_message).empty());
+  assert(raid_report_line("bad name",raid_message).empty());
   const auto orders=order_messages({"wilma","caple"},EditMode::RaidLeader,1);
   for(const auto& order:orders) {
-    const std::string order_raw="Wilma tells ZtExample:1, '"+protocol_wire(order)+"'";
-    const auto m=Zeal::ChatProtocol::parse(order_raw);
-    const auto parsed=parse_order(protocol_legacy_line(m.sender,m.payload));
+    const auto parsed=parse_order(raid_report_line("Wilma",raid_wire(order)));
     assert(parsed.kind==OrderKind::Snapshot && parsed.sender=="wilma" && parsed.mode==EditMode::RaidLeader);
+    assert(raid_report_line("Wilma","ZT: "+order).empty());
   }
 
   assert(parse_di_landing("Wilma feels the watchful eyes of the gods upon them.")=="wilma");

@@ -5,20 +5,9 @@
 
 using namespace RaidDefensive;
 int main() {
-  for(int slot=-1;slot<=10;++slot) {
-    assert(transport_slot(true,slot)==-1);
-    assert(transport_slot(false,slot)==(slot>=0 && slot<10?slot:-1));
-  }
   assert(key("Swinginblade") == "swinginblade");
   assert(key("Bad Name").empty());
   assert(key("name1").empty());
-  assert(tag_channel("ZtExample")=="Ztexample");
-  assert(tag_channel("zt123")=="Zt123");
-  assert(tag_channel("ZTABC")=="Ztabc");
-  assert(tag_channel("Zeal").empty() && tag_channel("Zt").empty());
-  assert(tag_channel("OtherRaid").empty() && tag_channel("ZtExample; /quit").empty());
-  assert(valid_channel("Zeal") && valid_channel("ExampleRaid1"));
-  assert(!valid_channel("Zeal; /quit") && !valid_channel("Zeal password"));
   const auto def = DisciplineTimers::find(1, 65, 3);
   assert(def && def->duration == 180 && DisciplineTimers::reuse_seconds(*def,65) == 630);
   auto payload = encode(Kind::Defensive,630,180);
@@ -27,6 +16,13 @@ int main() {
   assert(m.kind == Kind::Defensive && m.reuse == 630 && m.active == 180);
   assert(parse(encode(Kind::Sync)).kind == Kind::Sync);
   assert(parse(encode(Kind::Status,0,0)).kind == Kind::Status);
+  // A server correction to Ready is not a duplicate of a near-expired estimate.
+  State corrected;
+  corrected.report({Kind::Status,4,0},100);
+  corrected.report({Kind::Status,0,0},101);
+  assert(corrected.confirmed_ready(101));
+  corrected.report({Kind::Status,4,0},102);
+  assert(corrected.remaining(102)==4 && !corrected.confirmed_ready(102));
   assert(parse(encode(Kind::Lockout,468,0)).kind == Kind::Lockout);
   for (auto bad : {"ZEAL_RD1 Defensive -1 0", "ZEAL_RD1 Defensive 630 181",
        "ZEAL_RD1 Defensive 4321 0", "ZEAL_RD1 Defensive 0 0", "ZEAL_RD1 Status 0 1",
@@ -39,18 +35,8 @@ int main() {
   assert(parse_chat("You tell Zeal:1, 'ZEAL_RD1 Defensive 630 180'").message.kind==Kind::Invalid);
   assert(parse_chat("Mezzin tells Zeal:1, 'hello'").message.kind==Kind::Invalid);
   assert(parse_chat("Swinginblade tells Zeal:1, 'ZEAL_RD1 Defensive 630 180").message.kind==Kind::Invalid);
-  auto echo=[](const std::string& payload){return "You tell Ztexample:1, '"+payload+"'";};
-  for(auto kind : {Kind::Defensive, Kind::Lockout, Kind::Status, Kind::Sync,
-                   Kind::Taunt, Kind::TauntStatus, Kind::TauntNA}) {
-    const int reuse=kind==Kind::TauntNA || kind==Kind::Sync ? 0 : 630;
-    assert(valid_echo(echo(encode(kind,reuse))));
-  }
-  assert(valid_echo(echo("ZEAL_RTO1 Q")));
-  assert(valid_echo(echo("ZEAL_RTO1 M Swinginblade U")));
-  assert(!valid_echo(echo("ZEAL_RD1 Defensive 630 181")));
-  assert(!valid_echo(echo("ZEAL_RTO1 M Swinginblade X")));
-  assert(!valid_echo(echo("ordinary chat ZEAL_RD1 Sync")));
-  assert(!valid_echo("Warrior tells Ztexample:1, 'ZEAL_RD1 Sync'"));
+  assert(raid_report_line("You",raid_wire(payload)).empty());
+  assert(raid_report_line("Swinginblade",raid_wire(payload)).size()>0);
   Roster r;
   r.update({{"Swinginblade",1,65},{"Anarky",12,65},{"Otherwar",1,65},{"Youngwar",1,54}});
   assert(r.warriors().size()==3);

@@ -40,7 +40,7 @@ class NamePlate {
   NamePlate(class ZealService *zeal);
   ~NamePlate();
   bool has_yellow_arrow(Zeal::GameStructures::Entity* entity) const;
-  bool toggle_yellow_arrow(Zeal::GameStructures::Entity* entity,bool local_only,bool use_tag_channel=false);
+  bool toggle_yellow_arrow(Zeal::GameStructures::Entity* entity,bool local_only);
 
   void add_options_callback(std::function<void()> callback) { update_options_ui_callback = callback; };
 

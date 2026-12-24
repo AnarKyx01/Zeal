@@ -20,7 +20,7 @@ build and live EverQuest UI have not been tested.
    `powershell -NoProfile -ExecutionPolicy Bypass -File .\Build-Beta.ps1`
    (The execution policy applies only to that invocation. Alternatively open
    Zeal.sln and build Release | x86 in Visual Studio.)
-4. The script builds the upstream solution and produces Beta-output/Standard/Zeal.asi (or Beta-output/Range/Zeal.asi for private testing),
+4. The script builds the upstream solution and produces Beta-output/Standard/Zeal.asi,
    symbols and the matching uifiles.
 
 Alternatively, use your own GitHub repository: push the unpacked source
@@ -397,13 +397,6 @@ cannot trigger highlighting. Existing UI XML and textures are unchanged.
 Upgrade from Beta 11: replace only Zeal.asi after building this package.
 No UI changes required. All five standalone C++20 test executables passed;
 Windows build and game rendering still need user verification.
-
-## TODO
-- Party member pet loss/break alert: investigate group pet-bar transitions,
-  owner spawn IDs and zoning/death/dismissal; detect true charm breaks if distinguishable.
-  Prefer local Zeal chat warning, with opt-in setting and duplicate suppression.
-  Do not automatically transmit group chat. Not implemented in Beta 11.
-
 
 ## Beta 13 — focus level limits and warnings
 
@@ -981,8 +974,6 @@ mode, as older receivers reject mode 3 snapshots.
   orders, and publish the complete rotation regardless of the War/ALL display.
 - /raiddef sync legacy requests Beta 25-compatible individual responses; old incoming
   messages still work. Standard Sync will not solicit Beta 25 clients.
-- TODO before an upstream PR: remove the temporary Beta 25 compatibility path, not
-  the stock-client nameplate tag suppression.
 - Windows build and live multi-client tests pending.
 
 ## Beta 27
@@ -992,3 +983,13 @@ mode, as older receivers reject mode 3 snapshots.
   Local-only mode does not broadcast; available raid tanks only.
 - Paladin and shadow knight Defensive/AE Taunt cells remain N/A; DI remains tracked.
 
+
+## Beta 28 — automatic raid timer recovery
+- Queue staggered Sync2 on shared transport connection (including raid join or tracker enable), reconnection, and zone entry. An accepted incoming Sync cancels the redundant queued request; a successful request schedules the local tank's combined report as before.
+- Maintain a 30-second request/reply cooldown; defer one coalesced response when requests arrive during the reply cooldown. No polling broadcasts or new transport formats.
+- No transmission while local-only, disabled, disconnected, or outside a raid. Unknown timer fields remain unknown. No XML or range-label changes.
+- Validate with two or more Beta 28 clients in-game, including rapid joins, zoning, transport restoration, active cooldowns, and local mode.
+- Raid-only transport revision: removed tracker Zt send/receive paths, channel and rsay commands, and cross-transport deduplication. Raid chat is the sole route for timer/order reports and tracker yellow tag broadcasts. Existing generic Zeal tag channel functionality is unchanged. The master local-only preference remains; previous explicit raid-chat OFF migrates to local-only once.
+
+- Local tank display remains available outside raids, with no raid sharing or rotation editing.
+- Native argument-free `/disc` status verifies the shared warrior cooldown on eligible raid entry, zone recovery and explicit Sync, limited to once per 30 seconds; manual local checks still work without a raid. The active duration is not inferred from a cooldown.
