@@ -88,7 +88,7 @@ void ui_raid_defensive::refresh_roster() {
   auto* raid=Zeal::Game::RaidInfo;
   if (!raid || !raid->is_in_raid() || raid->MemberCount>Zeal::GameStructures::RaidInfo::kRaidMaxMembers) {
     last_di=-1;defensive_ready.reset();taunt_ready.reset();defensive_down.reset();cancel_drag();
-    auto_sync.clear();last_seen_sync=-100;last_request=last_reply=-100;reply_legacy=false;received_order_revision=0;published_order_valid=false;roster.clear(); death_transitions.clear(); debug_rows.clear(); raid_id=0; raid_connected=false; page=0; selected.clear(); pending_target.clear(); leader_key.clear();order_known=false;order_assembly.clear();outgoing_order.clear();last_edit_request.clear();order_due=-1;last_order_query=-100; reply_due=pending_due=taunt_pending_due=-1;
+    auto_sync.clear();last_seen_sync=-100;last_request=last_reply=-100;reply_legacy=false;received_order_revision=0;published_order_valid=false;roster.clear(); death_transitions.clear(); debug_rows.retain(roster,self_key); raid_id=0; raid_connected=false; page=0; selected.clear(); pending_target.clear(); leader_key.clear();order_known=false;order_assembly.clear();outgoing_order.clear();last_edit_request.clear();order_due=-1;last_order_query=-100; reply_due=pending_due=taunt_pending_due=-1;
     return;
   }
   if (raid_id && raid->Id && raid_id!=raid->Id) {
@@ -111,10 +111,7 @@ void ui_raid_defensive::refresh_roster() {
     members.push_back({std::move(name),m.ClassValue,level});
   }
   roster.update(members);
-  if(debug_mode) {
-    for(auto it=debug_rows.begin();it!=debug_rows.end();)
-      if(!roster.contains(it->first))it=debug_rows.erase(it);else ++it;
-  }
+  if(debug_mode)debug_rows.retain(roster);
   if (!roster.contains(selected)) selected.clear();
 }
 
@@ -882,20 +879,13 @@ void ui_raid_defensive::render() {
     }
     const bool low_def=member.cls!=1 || (member.level>0 && member.level<55);
     const bool low_taunt=member.cls!=1 || (member.level>0 && member.level<59);
-    if(debug_mode) {
-      // Log state transitions, not every decrement of a countdown.
-      const auto state=[](int t){return t<0?t:t>0?1:0;};
-      const std::array<int,7> current={available,low_def?-2:active>0?2:state(reuse),
-          def_ready,low_taunt?-2:state(taunt),taunt_is_ready,state(di),di_confirmed};
-      const auto previous=debug_rows.find(id);
-      if(previous==debug_rows.end() || previous->second!=current) {
-        debug_rows[id]=current;
-        debug_log(member.name+" "+(available?"available":"unavailable")+
-            " Defensive reuse="+std::to_string(reuse)+" active="+std::to_string(active)+
-            (def_ready?" confirmed-ready":"")+
-            " AE Taunt="+std::to_string(taunt)+(taunt_is_ready?" confirmed-ready":"")+
-            " DI="+std::to_string(di)+(di_confirmed?" confirmed":" estimated/unknown"));
-      }
+    if(debug_mode && debug_rows.observe(id,available,low_def,low_taunt,reuse,active,taunt,di,
+                                       def_ready,taunt_is_ready,di_confirmed)) {
+      debug_log(member.name+" "+(available?"available":"unavailable")+
+          " Defensive reuse="+std::to_string(reuse)+" active="+std::to_string(active)+
+          (def_ready?" confirmed-ready":"")+
+          " AE Taunt="+std::to_string(taunt)+(taunt_is_ready?" confirmed-ready":"")+
+          " DI="+std::to_string(di)+(di_confirmed?" confirmed":" estimated/unknown"));
     }
     cell(r.name,std::to_string(index+1)+". "+member.name,available?(id==drag_hover?blue:id==selected?0xffffd166:RaidDefensive::tank_name_color(member.cls)):unavailable_gray);
     std::string def=low_def?"N/A":reuse<0?"Unknown":reuse?DisciplineTimers::clock(reuse):"Ready";

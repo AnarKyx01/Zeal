@@ -12,7 +12,7 @@ jobs:
       - name: Build standard beta only
         shell: pwsh
         run: |
-          msbuild Zeal.sln /t:Rebuild /m /p:Configuration=Release /p:Platform=x86 /p:zeal_build_version=raidmain-beta28-e0063d2 /p:LanguageStandard=stdcpp20 /p:ExportHeader= /p:ScanDependencies=
+          msbuild Zeal.sln /t:Rebuild /m /p:Configuration=Release /p:Platform=x86 /p:zeal_build_version=raidmain-beta29-e0063d2 /p:LanguageStandard=stdcpp20 /p:ExportHeader= /p:ScanDependencies=
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - name: Stage public files only
         shell: pwsh
@@ -20,14 +20,17 @@ jobs:
           $out = 'public-beta'
           New-Item -ItemType Directory -Path $out -Force | Out-Null
           Copy-Item -LiteralPath 'Release/Zeal.asi' -Destination $out
-          Copy-Item -LiteralPath 'Zeal/uifiles' -Destination $out -Recurse
-          Copy-Item -LiteralPath 'Custom-UI' -Destination $out -Recurse
+          if (git ls-files -- Custom-UI/) { throw 'Private UI assets must not be tracked.' }
+          New-Item -ItemType Directory -Path "$out/uifiles" -Force | Out-Null
+          foreach ($skin in @('default', 'zeal')) {
+            Copy-Item -LiteralPath "Zeal/uifiles/$skin" -Destination "$out/uifiles" -Recurse
+          }
           foreach ($file in @('CHANGELOG.md', 'TESTER-INSTALL.md', 'LICENSE')) {
             Copy-Item -LiteralPath $file -Destination $out
           }
           Copy-Item -LiteralPath 'STATCAPS-BETA.md' -Destination "$out/BETA-FEATURES.md"
       - uses: actions/upload-artifact@v4
         with:
-          name: Zeal-1.5.2-Beta28-standard
+          name: Zeal-1.5.2-Beta29-standard
           path: public-beta/
           if-no-files-found: error

@@ -53,6 +53,8 @@ class BitmapFontBase {
   // Utilities for adjusting the string position (sizes in screen pixels).
   Vec3 measure_string(const char *text) const;
   RECT measure_draw_rect(const char *text, const Vec2 &position) const;
+  // Visible glyph bounds relative to the queue origin, excluding shadows and advance.
+  RECT measure_ink_rect(const char *text) const;
 
   float get_line_spacing() const { return line_spacing; }
 
@@ -72,6 +74,8 @@ class BitmapFontBase {
   void set_stats_bar_height(float height) { stats_bar_height = height; }
 
   void set_stats_bar_width(float width) { stats_bar_width = width; }
+  float get_stats_bar_width() const { return stats_bar_width; }
+  float get_stats_bar_height() const { return stats_bar_height; }
 
   // Set these stats bar values before calling queue_string() which contains their glyphs.
   void set_hp_percent(int value) { hp_percent = value; }

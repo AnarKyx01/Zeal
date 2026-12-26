@@ -377,3 +377,6 @@ Assistbar.txt
 /Beta-output/
 /public-beta/
 /UPSTREAM-PR-PLAN.md
+
+# Personal UI assets: never commit or publish
+/Custom-UI/

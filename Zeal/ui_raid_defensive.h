@@ -111,7 +111,7 @@ class ui_raid_defensive {
   RaidDefensive::Kind taunt_pending=RaidDefensive::Kind::Invalid;
   // Session-only and off by default. Debugging never changes transport policy.
   bool debug_mode=false;
-  std::map<std::string,std::array<int,7>> debug_rows;
+  RaidDefensive::DebugRows debug_rows;
   int debug_edit=-1;
   // Raid chat is the only shared transport. Local-only is the master opt-out.
   ZealSetting<bool> local_only = {false, "Zeal", "RaidDefensiveLocalOnly", false};

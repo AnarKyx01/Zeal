@@ -36,6 +36,31 @@ int main(){
   assert(display_tanks(solo_roster,{},true,true,self_war).size()==3);
   assert(display_tanks(solo_roster,{},true,false,self_war).size()==1);
   assert(display_tanks(solo_roster,{},true,false,self_war)[0].name==self_war.name);
+  // Beta 29: solo roster refresh must retain the local debug signature.
+  DebugRows debug;
+  Roster debug_roster;
+  auto tick=[&](int reuse,int active,int taunt,int di,bool available=true) {
+    debug_roster.clear();debug.retain(debug_roster,"alice");
+    return debug.observe("alice",available,false,false,reuse,active,taunt,di,reuse==0,taunt==0,di>=0);
+  };
+  assert(tick(516,66,792,0)); // initial snapshot
+  for(int n=1;n<66;++n)assert(!tick(516-n,66-n,792-n,0));
+  assert(tick(450,0,726,0)); // Defensive fades
+  assert(!tick(449,0,725,0));
+  assert(tick(448,0,724,600)); // DI arrives
+  assert(!tick(447,0,723,594));
+  assert(tick(446,0,722,0)); // DI consumed
+  assert(tick(0,0,722,0)); // Defensive ready
+  assert(tick(0,0,0,0)); // AE Taunt ready
+  assert(tick(0,0,0,0,false)); // availability transition
+  assert(!tick(0,0,0,0,false));
+  debug_roster.update({self_war,self_sk});debug.retain(debug_roster);
+  assert(debug.observe("bob",true,true,true,-1,-1,-2,0,false,false,true));
+  assert(!debug.observe("bob",true,true,true,-1,-1,-2,0,false,false,true));
+  debug_roster.clear();debug.retain(debug_roster,"alice");
+  assert(debug.rows.size()==1 && debug.rows.contains("alice")); // no stale remote debug rows
+  assert(debug.observe("bob",true,true,true,-1,-1,-2,0,false,false,true)); // fresh rejoin
+  debug.clear();assert(tick(0,0,0,0)); // explicit reset logs initial state
   const auto raid_report=encode(Kind::Defensive,630,180);
   const auto raid_message=raid_wire(raid_report);
   assert(raid_message=="ZEALTAG | ^-ZEAL_RD1 Defensive 630 180^ | 0 | 0");

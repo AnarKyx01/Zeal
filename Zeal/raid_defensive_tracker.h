@@ -1,6 +1,7 @@
 #pragma once
 
 #include <algorithm>
+#include <array>
 #include <charconv>
 #include <cstdint>
 #include <map>
@@ -41,7 +42,6 @@ inline int taunt_remaining(AATimer packet,int rank) {
   return elapsed>=static_cast<uint32_t>(taunt_reuse(rank))?0:taunt_reuse(rank)-static_cast<int>(elapsed);
 }
 
-inline constexpr int ready_freshness = 900;
 inline constexpr size_t page_size = 11, max_page_size=20;
 inline constexpr int di_spell=1546, di_base_seconds=600, di_max_seconds=1800;
 inline constexpr int di_proc_string_id=1029;
@@ -451,7 +451,9 @@ struct State {
   }
   int remaining(int64_t now) const {
     if (ready_at==-2) return -2;
-    if (ready_at < 0 || now > ready_at + ready_freshness) return -1;
+    // Keep the last known readiness until a new report or a roster/transport reset.
+    // Elapsed cooldowns remain estimated Ready until an explicit Ready report arrives.
+    if (ready_at < 0) return -1;
     return static_cast<int>((std::clamp)(ready_at - now, int64_t{0}, int64_t{max_reuse}));
   }
   int active(int64_t now) const {
@@ -567,6 +569,27 @@ struct Roster {
     return false;
   }
 
+};
+// Keep diagnostics independent of the raid roster: a solo tracker still
+// has one local row even though the shared roster is intentionally empty.
+struct DebugRows {
+  using Signature=std::array<int,7>;
+  std::map<std::string,Signature> rows;
+  void clear(){rows.clear();}
+  void retain(const Roster& roster,const std::string& solo_key={}) {
+    for(auto it=rows.begin();it!=rows.end();)
+      if(it->first!=solo_key && !roster.contains(it->first))it=rows.erase(it);else ++it;
+  }
+  bool observe(const std::string& id,bool available,bool low_def,bool low_taunt,
+               int reuse,int active,int taunt,int di,bool def_ready,bool taunt_ready,bool di_confirmed) {
+    const auto state=[](int seconds){return seconds<0?seconds:seconds>0?1:0;};
+    const Signature current={available,low_def?-2:active>0?2:state(reuse),
+        def_ready,low_taunt?-2:state(taunt),taunt_ready,state(di),di_confirmed};
+    auto previous=rows.find(id);
+    if(previous!=rows.end() && previous->second==current)return false;
+    rows[id]=current;
+    return true;
+  }
 };
 // Solo rows are presentation-only; never add the local character to the raid roster.
 inline std::vector<Member> display_tanks(const Roster& roster,const std::vector<std::string>& order,

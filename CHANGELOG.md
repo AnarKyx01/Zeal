@@ -2,6 +2,14 @@
 
 Summarizes notable changes to Zeal
 
+## [1.5.2 Beta 29] - unofficial
+
+* Remove the 15-minute expiration for remote Defensive and Area Taunt readiness. Keep confirmed Ready until a new cooldown report or existing raid roster/transport reset; elapsed unconfirmed cooldowns remain estimated Ready. Automatic and manual Sync are unchanged. No heartbeat messages or new raid traffic.
+
+* Display numeric HP centered inside the AssistBar health bar in ToT and HitBy modes, using outlined white text, existing health colors and font settings. Fit the bar to the percentage without changing its location; no new network traffic or XML changes.
+
+* Fix local debug chat spam outside a raid: preserve the local tank diagnostic signature across empty raid roster refreshes, prune departed remote rows, and log only initial snapshots and meaningful timer/availability transitions. Explicit diagnostics, /disc verification, sharing, timers, UI files, and protocol are unchanged.
+
 ## [1.5.2 Beta 28] - unofficial
 
 * Show the local tank and locally known timers outside a raid, independently of the raid class filter. Keep the solo row out of the raid roster; no sharing, tagging, or rotation editing outside raids. Sync refreshes the local view only.

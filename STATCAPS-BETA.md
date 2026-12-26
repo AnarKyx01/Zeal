@@ -1,3 +1,5 @@
+Public packaging note (Beta 29 onward): the personal custom skin is not included in public beta packages. Earlier references to optional Custom-UI files below are historical, not public installation instructions.
+
 # Zeal 1.5.2 — Cumulative Beta Feature Notes (unofficial)
 
 Historical notes from earlier betas are retained below. For current installation
@@ -632,8 +634,8 @@ Same public Quarm source revision f574ce09a70f2024332c8fe9eafbf405fc3e6838:
   a participating warrior could manually send inaccurate data.
 - Unknown is deliberate for members lacking an observed event or sync
   reply. Ready is an estimate, not a guarantee. A reported ready state
-  goes stale 15 minutes after the estimated reuse deadline; request sync
-  again. Remote timers use local monotonic time, so clock synchronization
+  went stale 15 minutes after the estimated reuse deadline in earlier betas;
+  Beta 29 removes this expiration. Request Sync if the status needs verification. Remote timers use local monotonic time, so clock synchronization
   is not required. Leaving the raid removes the roster state; a detected
   channel disconnect clears remote timer estimates. Zoning retains data
   when raid identity and channel remain available. Local active durations
@@ -993,3 +995,8 @@ mode, as older receivers reject mode 3 snapshots.
 
 - Local tank display remains available outside raids, with no raid sharing or rotation editing.
 - Native argument-free `/disc` status verifies the shared warrior cooldown on eligible raid entry, zone recovery and explicit Sync, limited to once per 30 seconds; manual local checks still work without a raid. The active duration is not inferred from a cooldown.
+
+## Beta 29 — diagnostic logging, AssistBar percentage and readiness retention
+- Remote Defensive and AE Taunt readiness no longer expires with time. Confirmed Ready stays confirmed; elapsed unconfirmed cooldowns stay estimated. Existing roster/transport resets, local emote fallback, auto Sync and manual Sync are unchanged. No periodic heartbeat or additional raid traffic.
+- Show centered numeric HP inside the existing AssistBar in ToT and HitBy modes. Keep the existing health thresholds and font choices; fit the outlined text without shifting the bar origin. No new network traffic or XML changes.
+- Preserve the local debug row signature across solo roster refreshes; report state transitions, not countdown ticks. Remove stale remote diagnostic rows when leaving raid.

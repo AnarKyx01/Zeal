@@ -1,12 +1,12 @@
-# Zeal 1.5.2 Beta 28 - Tester installation
+# Zeal 1.5.2 Beta 29 - Tester installation
 
 This compiled beta does not require Visual Studio or compiling.
 
 1. Completely exit EverQuest.
 2. Back up your existing Zeal.asi, zeal.ini, and uifiles folder.
-3. Extract the compiled Zeal_1.5.2_Beta28.zip directly into the EverQuest folder containing eqgame.exe. Allow matching files to be replaced and folders to merge. Do not delete unrelated UI files.
-4. Custom-UI/NillipussUI_1440p is optional. Only if using this exact skin and wanting the customized Actions window, copy its contents into uifiles/NillipussUI_1440p after backing up your skin.
-5. Start EverQuest normally. No /loadskin needed. Confirm /zeal version contains raidmain-beta28-e0063d2.
+3. Extract the compiled Zeal_1.5.2_Beta29.zip directly into the EverQuest folder containing eqgame.exe. Allow matching files to be replaced and folders to merge. Do not delete unrelated UI files.
+4. The public beta contains only the normal Zeal UI files. Your existing custom skin is not included or replaced.
+5. Start EverQuest normally. No /loadskin needed. Confirm /zeal version contains raidmain-beta29-e0063d2.
 
 ## Raid Main Tanks
 - /tag filter on and /tag suppress on: hide tracker chat and retain existing tag support.
@@ -21,6 +21,6 @@ This compiled beta does not require Visual Studio or compiling.
 - /raiddef local on: stop sending/processing shared tracker messages.
 - /raiddef debug on: diagnostic output only; default off.
 
-The raid leader should run Beta 28 for efficient shared tank order synchronization.
+The raid leader should run Beta 29 for efficient shared tank order synchronization.
 Normal Zeal may suppress messages but does not participate in the tracker.
 Report unexpected messages, timer accuracy, raid-order issues and zoning behavior.

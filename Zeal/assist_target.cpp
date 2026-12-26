@@ -298,9 +298,23 @@ void AssistTarget::CallbackRender() {
 
   const float x = static_cast<float>(setting_position_left.get());
   const float y = static_cast<float>(setting_position_top.get());
-  int hp_percent = (entity->HpMax > 0) ? static_cast<int>((float)entity->HpCurrent / entity->HpMax * 100.0f) : 0;
+  const bool hp_known = entity->HpMax > 0;
+  const int hp_percent = hp_known
+                             ? static_cast<int>(std::clamp(100.0 * entity->HpCurrent / entity->HpMax, 0.0, 100.0))
+                             : 0;
   bitmap_font->set_hp_percent(hp_percent);
   bitmap_font->queue_string(full_text.c_str(), Vec3(x, y, 0), false, color);
+
+  // Queue the outlined percentage after the bar, centered on its full background,
+  // not the variable-width colored fill. Bar glyphs have a 1px vertical offset.
+  if (hp_known) {
+    const std::string percent = std::to_string(hp_percent) + "%";
+    const auto ink = bitmap_font->measure_ink_rect(percent.c_str());
+    const float bar_top = y + bitmap_font->get_line_spacing() + 1.f;
+    const float text_x = x + 0.5f * (bitmap_font->get_stats_bar_width() - (ink.right - ink.left)) - ink.left;
+    const float text_y = bar_top + 0.5f * (bitmap_font->get_stats_bar_height() - (ink.bottom - ink.top)) - ink.top;
+    bitmap_font->queue_string(percent.c_str(), Vec3(text_x, text_y, 0), false, D3DCOLOR_XRGB(255, 255, 255));
+  }
   bitmap_font->flush_queue_to_screen();
 }
 
@@ -333,10 +347,18 @@ void AssistTarget::LoadBitmapFont() {
   auto text_only_size = bitmap_font->measure_string(text.c_str());
   float bar_width = std::roundf(text_only_size.x * 0.9);
   bar_width = std::max(10.f, std::min(150.f, bar_width));
-  bitmap_font->set_stats_bar_width(bar_width);
-
-  float bar_height = std::roundf(text_only_size.y * 0.7);
+  float bar_height = std::roundf(text_only_size.y * 0.7f);
   bar_height = std::max(4.f, std::min(50.f, bar_height));
+
+  // Preserve the original bar dimensions wherever possible. Fit the ink and
+  // outline for every possible percentage, without resizing as HP changes.
+  constexpr float text_padding = 4.f;
+  for (int hp = 0; hp <= 100; ++hp) {
+    const auto ink = bitmap_font->measure_ink_rect((std::to_string(hp) + "%").c_str());
+    bar_width = std::max(bar_width, static_cast<float>(ink.right - ink.left) + text_padding);
+    bar_height = std::max(bar_height, static_cast<float>(ink.bottom - ink.top) + text_padding);
+  }
+  bitmap_font->set_stats_bar_width(bar_width);
   bitmap_font->set_stats_bar_height(bar_height);
 }
 

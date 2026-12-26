@@ -48,7 +48,11 @@ int main() {
   assert(r.states.at("swinginblade").remaining(1001)==629);
   assert(r.states.at("swinginblade").active(1180)==0);
   assert(r.states.at("swinginblade").remaining(1630)==0);
-  assert(r.states.at("swinginblade").remaining(2531)==-1); // Stale Ready becomes Unknown.
+  // A cooldown that finishes without confirmation remains estimated Ready.
+  assert(r.states.at("swinginblade").remaining(2531)==0);
+  assert(!r.states.at("swinginblade").confirmed_ready(2531));
+  assert(r.states.at("swinginblade").remaining(1630+3*3600)==0);
+  assert(!r.states.at("swinginblade").confirmed_ready(1630+3*3600));
   assert(!r.report({"anarky",m},1000));
   assert(!r.report({"stranger",m},1000));
   assert(!r.report({"youngwar",m},1000));
@@ -62,6 +66,55 @@ int main() {
   r.update({{"Swinginblade",1,54}});
   assert(r.states.empty());
   r.clear(); assert(r.members.empty() && r.states.empty());
+  // Confirmed readiness for both remote abilities survives long idle periods.
+  Roster idle;
+  idle.update({{"Swinginblade",1,65},{"Otherwar",1,65}});
+  const int64_t initial=5000, later=initial+3*3600;
+  assert(idle.states.empty() && idle.taunts.empty());
+  assert(idle.report({"swinginblade",{Kind::Status,0,0}},initial));
+  assert(idle.report({"swinginblade",{Kind::TauntStatus,0,0}},initial));
+  for (const auto now : {initial+901,later}) {
+    assert(idle.states.at("swinginblade").remaining(now)==0);
+    assert(idle.states.at("swinginblade").confirmed_ready(now));
+    assert(idle.taunts.at("swinginblade").remaining(now)==0);
+    assert(idle.taunts.at("swinginblade").confirmed_ready(now));
+  }
+  // A later activation replaces the old Ready status immediately.
+  assert(idle.report({"swinginblade",{Kind::Defensive,630,180}},later));
+  assert(idle.report({"swinginblade",{Kind::Taunt,630,0}},later));
+  assert(idle.states.at("swinginblade").remaining(later)==630);
+  assert(idle.states.at("swinginblade").active(later)==180);
+  assert(idle.taunts.at("swinginblade").remaining(later)==630);
+  assert(!idle.states.at("swinginblade").confirmed_ready(later+630+901));
+  assert(!idle.taunts.at("swinginblade").confirmed_ready(later+630+901));
+  assert(idle.states.at("swinginblade").remaining(later+630+901)==0);
+  assert(idle.taunts.at("swinginblade").remaining(later+630+901)==0);
+  // Sync resolves estimated readiness; a subsequent shared lockout overrides it.
+  assert(idle.report({"swinginblade",{Kind::Status,0,0}},later+1600));
+  assert(idle.report({"swinginblade",{Kind::TauntStatus,0,0}},later+1600));
+  assert(idle.states.at("swinginblade").confirmed_ready(later+1600));
+  assert(idle.taunts.at("swinginblade").confirmed_ready(later+1600));
+  assert(idle.report({"swinginblade",{Kind::Lockout,468,0}},later+1601));
+  assert(idle.states.at("swinginblade").remaining(later+1601)==468);
+  assert(!idle.states.at("swinginblade").confirmed_ready(later+1601));
+  // Leaving the roster invalidates both states; returning alone does not infer Ready.
+  idle.update({{"Otherwar",1,65}});
+  assert(!idle.states.contains("swinginblade") && !idle.taunts.contains("swinginblade"));
+  idle.update({{"Swinginblade",1,65},{"Otherwar",1,65}});
+  assert(!idle.states.contains("swinginblade") && !idle.taunts.contains("swinginblade"));
+  assert(idle.report({"swinginblade",{Kind::Status,0,0}},later+1700));
+  assert(idle.report({"swinginblade",{Kind::TauntStatus,0,0}},later+1700));
+  assert(idle.report({"otherwar",{Kind::TauntNA}},later+1700));
+  assert(idle.taunts.at("otherwar").remaining(later+1700+3*3600)==-2);
+  // A detected transport loss still clears shared reports; a future Sync restores them.
+  idle.disconnect();
+  assert(idle.states.empty() && idle.taunts.empty());
+  assert(idle.report({"swinginblade",{Kind::Status,0,0}},later+1800));
+  assert(idle.report({"swinginblade",{Kind::TauntStatus,0,0}},later+1800));
+  assert(idle.states.at("swinginblade").confirmed_ready(later+1800));
+  assert(idle.taunts.at("swinginblade").confirmed_ready(later+1800));
+  idle.clear();
+  assert(idle.states.empty() && idle.taunts.empty() && idle.members.empty());
   assert(page_count(0)==1 && page_count(11)==1 && page_count(12)==2 && page_count(72)==7);
   // Mac AA timer packet and reuse based on Hastened Instigation.
   auto packet=[](uint32_t begin,uint32_t end,uint16_t id=110,uint16_t marker=2154) {

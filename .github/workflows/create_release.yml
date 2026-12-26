@@ -65,7 +65,9 @@ jobs:
         env:
           ZIP_FILENAME:  ${{ steps.zip_filename.outputs.filename }}
         run: |
+          if (git ls-files -- Custom-UI/) { throw 'Private UI assets must not be tracked.' }
           7z a -tzip $env:ZIP_FILENAME ./Release/Zeal.asi ./Release/Zeal.pdb ./Zeal/uifiles README.md
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           7z rn $env:ZIP_FILENAME README.md Zeal_README.md
 
       - name: Create a changelog since the last release tag

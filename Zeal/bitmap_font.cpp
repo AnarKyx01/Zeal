@@ -14,6 +14,7 @@
 #define NOMINMAX
 #include "bitmap_font.h"
 
+#include <cmath>
 #include <filesystem>
 #include <fstream>
 
@@ -500,6 +501,29 @@ RECT BitmapFontBase::measure_draw_rect(const char *text, const Vec2 &position) c
     result.top = 0;
   }
 
+  return result;
+}
+
+// Unlike measure_string(), this includes the actual top and left ink offsets.
+RECT BitmapFontBase::measure_ink_rect(const char *text) const {
+  RECT result = {0, 0, 0, 0};
+  if (!text || !*text) return result;
+  bool found = false;
+  for_each_glyph(text, [&](const Glyph *glyph, float x, float y) {
+    const RECT bounds = {
+        static_cast<LONG>(std::floor(x)), static_cast<LONG>(std::floor(y)),
+        static_cast<LONG>(std::ceil(x + glyph->sub_rect.right - glyph->sub_rect.left)),
+        static_cast<LONG>(std::ceil(y + glyph->sub_rect.bottom - glyph->sub_rect.top))};
+    if (!found) {
+      result = bounds;
+      found = true;
+    } else {
+      result.left = std::min(result.left, bounds.left);
+      result.top = std::min(result.top, bounds.top);
+      result.right = std::max(result.right, bounds.right);
+      result.bottom = std::max(result.bottom, bounds.bottom);
+    }
+  });
   return result;
 }
 
